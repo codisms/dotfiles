@@ -1,0 +1,174 @@
+.TH GIT-HISTORY 1 "December 2026" "User Commands" "User Manuals"
+.SH NAME
+git-history \- inspect Git repository object sizes, view deleted files, and purge paths from history
+.SH SYNOPSIS
+.B git history
+[\fBls\fR|\fBlist\fR]
+[\fB\-n\fR \fIcount\fR]
+[\fB\-d\fR|\fB\-\-depth\fR \fIlevel\fR]
+[\fB\-s\fR|\fB\-\-sort\fR \fIcol\fR]
+[\fB\-t\fR|\fB\-\-tree\fR]
+[\fB\-\-deleted\-only\fR]
+[\fB\-\-output\fR \fIfmt\fR]
+[\fB\-\-no\-others\fR]
+[\fB\-w\fR|\fB\-\-no\-truncate\fR]
+[\fB\-\-color\fR[\fB=\fIwhen\fR]]
+[\fB\-\-no\-color\fR]
+[\fIpath\fR]
+.br
+.B git history
+{\fBshow\fR|\fBcat\fR|\fBview\fR}
+[\fB\-c\fR|\fB\-\-commit\fR \fIrev\fR]
+[\fB\-\-raw\fR]
+.I path
+.br
+.B git history
+{\fBrm\fR|\fBpurge\fR}
+[\fB\-f\fR|\fB\-\-follow\fR]
+[\fB\-y\fR|\fB\-\-yes\fR]
+[\fB\-\-no\-backup\fR]
+[\fB\-w\fR|\fB\-\-no\-truncate\fR]
+[\fB\-\-color\fR[\fB=\fIwhen\fR]]
+[\fB\-\-no\-color\fR]
+.I pattern
+\&...
+.SH DESCRIPTION
+.B git history
+has three operating modes:
+.TP
+.BR ls ", " list " (default)"
+Scans all reachable blob objects across repository history (packed and loose), summarizing largest files or directories by depth, filtering deleted objects, or displaying the full rename-aware revision history of a single file.
+.TP
+.BR show ", " cat ", " view
+Retrieves and displays the last committed contents of
+.I path
+before it was deleted (or its most recent committed version if still active), following rename history automatically.
+When stdout is an interactive terminal and
+.BR bat (1)
+is installed, output is syntax-highlighted unless
+.B \-\-raw
+is specified.
+.TP
+.BR rm ", " purge
+Permanently rewrites Git history using
+.BR git\-filter\-repo (1)
+to remove all commits and blobs matching
+.IR pattern .
+A full
+.BR git\-bundle (1)
+backup is created in
+.I /tmp
+before rewriting unless
+.B \-\-no\-backup
+is specified.
+.IP
+If any matched path currently exists in the working tree, its working-tree copy is preserved in place as an
+.B untracked file
+after history rewriting completes; previously deleted files remain absent.
+.SH OPTIONS
+.SS Inspection Options (ls / list)
+.TP
+.BI \-n " count"
+Number of top entries to display;
+.B 0
+displays all entries (default:
+.BR 10 ,
+or
+.B 0
+when
+.B \-\-output
+is used).
+.TP
+.BR \-d ", " \-\-depth " \fIlevel\fR"
+Aggregate sizes by directory depth up to
+.I level
+levels deep.
+.TP
+.BR \-s ", " \-\-sort " \fIcol\fR"
+Sort entries by
+.B packed
+(default, descending),
+.B size
+(descending), or
+.B file
+(ascending).
+.TP
+.BR \-t ", " \-\-tree
+Display visual percentage bars next to object sizes.
+.TP
+.B \-\-deleted\-only
+Only display paths that no longer exist on
+.BR HEAD .
+.TP
+.BI \-\-output " fmt"
+Emit unformatted machine-readable output in
+.BR csv ,
+.BR tsv ,
+or
+.B text
+format (raw byte counts without units, colors, borders, or summary rows).
+.TP
+.B \-\-no\-others
+Omit the aggregated "others" summary row at the bottom of the table.
+.SS View Options (show / cat / view)
+.TP
+.BR \-c ", " \-\-commit " \fIrev\fR"
+Show the file at (or immediately before) a specific commit SHA or revision (such as one listed by
+.BR "git history ls <path>" ).
+.TP
+.B \-\-raw
+Output raw file contents without pager or
+.BR bat (1)
+syntax highlighting.
+.SS Purge Options (rm / purge)
+.TP
+.BR \-f ", " \-\-follow
+Follow and include subsequent renamed or copied paths that share identical blob SHAs with the matched pattern(s).
+.TP
+.BR \-y ", " \-\-yes
+Skip the interactive
+.B YES
+confirmation prompt before rewriting history.
+.TP
+.B \-\-no\-backup
+Skip creating a
+.I /tmp/<repo>_backup_<timestamp>.bundle
+backup file before rewriting history.
+.SS General Options
+.TP
+.BR \-w ", " \-\-no\-truncate
+Do not truncate long file paths or commit subjects to terminal width.
+.TP
+.BR \-\-color [ =\fIwhen\fR ]
+Control ANSI color output (\fBalways\fR, \fBauto\fR, or \fBnever\fR; default: \fBauto\fR).
+.TP
+.B \-\-no\-color
+Disable ANSI color output.
+.TP
+.BR \-h ", " \-\-help
+Display usage instructions and exit.
+.SH EXAMPLES
+.TP
+Show the 10 largest paths in repository history:
+.B git history
+.TP
+Group sizes by top 2 directory levels with visual bars:
+.B git history ls \-d 2 \-s size \-t
+.TP
+Show only deleted files still consuming pack space:
+.B git history ls \-\-deleted\-only
+.TP
+View the last version of a deleted file before it was removed:
+.B git history show Dockerfile
+.TP
+Restore a deleted file's last version directly to disk:
+.B git history show \-\-raw old\-dump.sql > old\-dump.sql
+.TP
+Purge an active secret file from history while leaving it untracked on disk:
+.B git history rm .env.secret
+.SH SEE ALSO
+.BR git\-filter\-repo (1),
+.BR git\-bundle (1),
+.BR git\-cat\-file (1),
+.BR git\-gc (1),
+.BR git\-log (1)

@@ -1,0 +1,24 @@
+# bash completion for git-ignored and `git ignored`
+
+_git_ignored_complete() {
+  local cur
+  if declare -F _init_completion > /dev/null 2>&1; then
+    _init_completion -n = || return
+  else
+    cur="${COMP_WORDS[COMP_CWORD]}"
+  fi
+
+  if [[ "$cur" == -* ]]; then
+    mapfile -t COMPREPLY < <(compgen -W "-h --help" -- "$cur")
+    return 0
+  fi
+
+  mapfile -t COMPREPLY < <(compgen -f -- "$cur")
+  compopt -o filenames 2> /dev/null
+}
+
+_git_ignored() {
+  _git_ignored_complete
+}
+
+complete -F _git_ignored_complete git-ignored

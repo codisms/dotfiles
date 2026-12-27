@@ -1,0 +1,81 @@
+.TH FIND-SYMLINKS 1 "December 2026" "User Commands" "User Manuals"
+.SH NAME
+find-symlinks \- find and optionally remove symbolic links pointing into a target directory
+.SH SYNOPSIS
+.B find-symlinks
+[\fB\-\-rm\fR|\fB\-\-delete\fR]
+[\fB\-f\fR|\fB\-\-force\fR]
+[\fB\-h\fR|\fB\-\-help\fR]
+[\fItarget-dir\fR]
+.SH DESCRIPTION
+.B find-symlinks
+searches recursively under
+.B $HOME
+for symbolic links whose canonical target resolves to
+.I target-dir
+or any file or subdirectory beneath it. If
+.I target-dir
+is omitted, the current working directory (\fB.\fR) is used.
+.PP
+The target directory itself cannot be
+.BR $HOME ,
+and search traversal automatically excludes
+.I target-dir
+to avoid scanning inside the source tree.
+.PP
+When
+.B \-\-rm
+or
+.B \-\-delete
+is supplied, all matching symbolic links are removed after prompting for interactive confirmation (unless
+.B \-f
+or
+.B \-\-force
+is specified). Only the symbolic links themselves are deleted; target files and parent directories are left untouched.
+.SH OPTIONS
+.TP
+.BR \-\-rm ", " \-\-delete
+Remove all matching symbolic links after displaying them.
+.TP
+.BR \-f ", " \-\-force
+Skip the interactive confirmation prompt when removing symbolic links with
+.B \-\-rm
+or
+.BR \-\-delete .
+.TP
+.BR \-h ", " \-\-help
+Display usage help and exit.
+.SH FILES
+.TP
+.I ~/.config/fd/ignore
+Optional ignore patterns passed to
+.BR fd (1)
+when present.
+.SH EXIT STATUS
+.TP
+.B 0
+Command completed successfully (including when no matching symlinks are found or deletion is aborted).
+.TP
+.B 1
+Invalid option, missing or non-directory target, multiple positional arguments, or
+.I target-dir
+resolves to
+.BR $HOME .
+.SH EXAMPLES
+.TP
+Find all symlinks pointing into the current directory:
+.B find-symlinks
+.TP
+Find all symlinks pointing into a dotfiles repository:
+.B find-symlinks ~/Development/dotfiles
+.TP
+Interactively confirm and remove all symlinks pointing into a directory:
+.B find-symlinks \-\-rm ~/Development/dotfiles
+.TP
+Remove all matching symlinks without prompting:
+.B find-symlinks \-\-rm \-\-force ~/Development/dotfiles
+.SH SEE ALSO
+.BR fd (1),
+.BR ln (1),
+.BR realpath (1),
+.BR rm (1)

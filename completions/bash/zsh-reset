@@ -1,0 +1,12 @@
+# shellcheck shell=bash
+
+_zsh_reset() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+
+  if [[ "$cur" == -* ]]; then
+    mapfile -t COMPREPLY < <(compgen -W "--keep-plugins --reload -h --help" -- "$cur")
+  fi
+  return 0
+}
+
+complete -F _zsh_reset zsh-reset

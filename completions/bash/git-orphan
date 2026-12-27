@@ -1,0 +1,47 @@
+# bash completion for git-orphan and `git orphan`
+
+_git_orphan_complete() {
+  local cur
+  if declare -F _init_completion > /dev/null 2>&1; then
+    _init_completion -n = || return
+  else
+    cur="${COMP_WORDS[COMP_CWORD]}"
+  fi
+
+  local subcmd=""
+  local i w
+  for ((i = 1; i < COMP_CWORD; i++)); do
+    w="${COMP_WORDS[i]}"
+    [[ "$w" == "orphan" && $i -eq 1 ]] && continue
+    case "$w" in
+      ls | list | rm | prune)
+        subcmd="$w"
+        break
+        ;;
+    esac
+  done
+
+  if [[ -z "$subcmd" && "$cur" != -* ]]; then
+    mapfile -t COMPREPLY < <(compgen -W "ls list rm prune --no-fetch -h --help" -- "$cur")
+    return 0
+  fi
+
+  local opts
+  case "$subcmd" in
+    rm | prune)
+      opts="-f --force --no-fetch -h --help"
+      ;;
+    *)
+      opts="--no-fetch -h --help"
+      ;;
+  esac
+
+  mapfile -t COMPREPLY < <(compgen -W "$opts" -- "$cur")
+  return 0
+}
+
+_git_orphan() {
+  _git_orphan_complete
+}
+
+complete -F _git_orphan_complete git-orphan

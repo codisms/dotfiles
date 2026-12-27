@@ -1,0 +1,35 @@
+.TH GIT-ALL 1 "December 2026" "git-all" "User Commands"
+.SH NAME
+git-all \- run a Git command across multiple repositories
+.SH SYNOPSIS
+.B git all
+[\fB\-r\fR|\fB\-\-recurse\fR] \fIgit-command\fR [\fIargs\fR...]
+.SH DESCRIPTION
+.B git-all
+discovers Git repositories in first-level subdirectories (or recursively across all nested subdirectories when \fB\-r\fR / \fB\-\-recurse\fR is specified) using \fBfd\fR(1), prints a banner header for each repository, and runs the requested Git command.
+.PP
+Local commands (such as \fBstatus\fR, \fBlog\fR, and \fBbranch\fR) run in all discovered repositories, whereas network commands (\fBpull\fR, \fBpush\fR, and \fBfetch\fR) skip repositories that have no configured remote.
+.SH OPTIONS
+.TP
+.BR \-r ", " \-\-recurse
+Search all nested subdirectories recursively rather than only immediate child directories. Must precede the Git subcommand.
+.TP
+.BR \-h ", " \-\-help
+Display usage help and exit.
+.SH EXAMPLES
+.TP
+Pull changes in all immediate child repositories:
+.B git all pull
+.TP
+Check short status recursively across all nested repositories:
+.B git all \-r status \-s
+.TP
+List remote branches recursively across all nested repositories:
+.B git all \-r branch \-r
+.TP
+Prune orphaned local branches across all immediate child repositories:
+.B git all orphan prune
+.SH SEE ALSO
+.BR git (1),
+.BR git-orphan (1),
+.BR fd (1)

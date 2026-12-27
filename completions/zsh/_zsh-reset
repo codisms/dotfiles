@@ -1,0 +1,10 @@
+#compdef zsh-reset
+
+_zsh-reset() {
+  _arguments -s \
+    '--keep-plugins[Keep cloned plugins in ~/.local/share/zsh/plugins]' \
+    '--reload[Replace current session with a fresh login Zsh shell]' \
+    '(- *)'{-h,--help}'[Display help message and exit]'
+}
+
+_zsh-reset "$@"

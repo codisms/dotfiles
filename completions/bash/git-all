@@ -1,0 +1,39 @@
+# bash completion for git-all and `git all`
+
+_git_all_complete() {
+  local cur
+  if declare -F _init_completion > /dev/null 2>&1; then
+    _init_completion -n = || return
+  else
+    cur="${COMP_WORDS[COMP_CWORD]}"
+  fi
+
+  local subcmd_idx=0
+  local i w
+  for ((i = 1; i < COMP_CWORD; i++)); do
+    w="${COMP_WORDS[i]}"
+    [[ "$w" == "all" && $i -eq 1 ]] && continue
+    case "$w" in
+      -r | --recurse | -h | --help) continue ;;
+      *)
+        subcmd_idx=$i
+        break
+        ;;
+    esac
+  done
+
+  if [[ $subcmd_idx -eq 0 ]]; then
+    local opts="-r --recurse -h --help pull push fetch status branch log diff gc remote orphan history"
+    mapfile -t COMPREPLY < <(compgen -W "$opts" -- "$cur")
+    return 0
+  fi
+
+  mapfile -t COMPREPLY < <(compgen -f -- "$cur")
+  compopt -o filenames 2> /dev/null
+}
+
+_git_all() {
+  _git_all_complete
+}
+
+complete -F _git_all_complete git-all

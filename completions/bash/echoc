@@ -1,0 +1,30 @@
+# shellcheck shell=bash
+
+_echoc() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+
+  if [[ "$cur" == -* ]]; then
+    mapfile -t COMPREPLY < <(compgen -W "-n --skip-newline --skip-reset --test -h --help --" -- "$cur")
+    return 0
+  fi
+
+  if [[ "$cur" == :* || -z "$cur" ]]; then
+    local tags="
+      :red: :lightred: :green: :lightgreen: :yellow: :darkyellow: :orange:
+      :blue: :lightblue: :purple: :magenta: :lightpurple: :lightmagenta:
+      :cyan: :lightcyan: :white: :lightgray: :black: :darkgray:
+      :redbg: :greenbg: :yellowbg: :bluebg: :purplebg: :magentabg: :cyanbg: :whitebg: :blackbg:
+      :bold: :dim: :italic: :underline: :doubleunderline: :curlyunderline:
+      :dottedunderline: :dashedunderline: :blinking: :inverse: :strikethrough:
+      :redunderline: :greenunderline: :yellowunderline: :blueunderline:
+      :purpleunderline: :cyanunderline: :whiteunderline:
+      :header: :subheader: :headerline: :error: :warning: :warn: :info: :debug:
+      :reset: :nocolor: :nocolorfg: :nocolorbg: :nobold: :nodim: :noitalic:
+      :nounderline: :noblinking: :noinverse: :nostrikethrough: :nounderlinecolor:
+    "
+    mapfile -t COMPREPLY < <(compgen -W "$tags" -- "$cur")
+  fi
+  return 0
+}
+
+complete -F _echoc echoc

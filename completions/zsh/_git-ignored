@@ -1,0 +1,9 @@
+#compdef git-ignored _git-ignored
+
+_git-ignored() {
+  _arguments -s -S \
+    '(-h --help)'{-h,--help}'[Display help message and exit]' \
+    '*:pathspec:_files'
+}
+
+_git-ignored "$@"

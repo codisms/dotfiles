@@ -1,0 +1,40 @@
+\set QUIET 1
+
+-- switches to vertical output when rows exceed terminal width
+-- \x auto
+
+-- separates NULL from empty strings
+\pset null ' «null» '
+-- \pset null '¤'
+-- \pset null 'Ø'
+-- \pset null 'ø'
+
+-- prints execution duration for every query
+\timing
+
+-- prevents failed statements from aborting the whole transaction
+\set ON_ERROR_ROLLBACK interactive
+
+-- upper auto-completes SQL keywords in uppercase
+\set COMP_KEYWORD_CASE upper
+
+-- keep clean, separate command histories
+\set HISTCONTROL ignoredups
+\set state_dir `echo "${XDG_STATE_HOME:-$HOME/.local/state}/pg"`
+\set HISTFILE :state_dir '/psql_history-' :DBNAME
+
+-- Sets the maximum number of commands psql stores in your history file
+\set HISTSIZE 10000
+
+-- Expands error and warning details. Configures psql to print full diagnostic context
+-- whenever a query fails or triggers a notice.
+
+-- Shows hidden metadata. Alongside the standard error message, you get the 5-character
+-- SQLSTATE error code, the exact schema, table, or column names involved, and the
+-- internal PostgreSQL C source file, function, and line number that threw the error.
+\set VERBOSITY verbose
+
+-- Displays the row-count summary line (e.g., (14 rows)) at the bottom of query result tables
+\pset footer on
+
+\set QUIET 0

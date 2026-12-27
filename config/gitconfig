@@ -1,0 +1,89 @@
+[alias]
+[alias]
+  xclean = clean --force -d -x \
+    --exclude=.env --exclude='**/.env' \
+    --exclude='.env.*' --exclude='**/.env.*' \
+    --exclude='!.env.example' --exclude='!**/.env.example' \
+    --exclude='!.env.template' --exclude='!**/.env.template' \
+    --exclude='!.env.sample' --exclude='!**/.env.sample' \
+    --exclude=.mise.local.toml --exclude='**/.mise.local.toml' \
+    --exclude=mise.local.toml --exclude='**/mise.local.toml' \
+    --exclude='.mise.*.toml' --exclude='**/.mise.*.toml' \
+    --exclude='mise.*.toml' --exclude='**/mise.*.toml' \
+    --exclude=.npmrc --exclude='**/.npmrc' \
+    --exclude=bunfig.toml --exclude='**/bunfig.toml' \
+    --exclude=nodemon.json --exclude='**/nodemon.json' \
+    --exclude=.python-version --exclude='**/.python-version' \
+    --exclude=.node-version --exclude='**/.node-version' \
+    --exclude=.tool-versions --exclude='**/.tool-versions' \
+    --exclude=.vscode/ --exclude='**/.vscode/' \
+    --exclude=.claude/ --exclude='**/.claude/' \
+    --exclude=CLAUDE.local.md --exclude='**/CLAUDE.local.md'
+  # wdiff = diff --color-words --ignore-all-space
+  # wshow = show --color-words --ignore-all-space
+
+[color "status"]
+  untracked = green
+  branch = yellow
+
+[filter "lfs"]
+  clean = git-lfs clean -- %f
+  smudge = git-lfs smudge -- %f
+  process = git-lfs filter-process
+  required = true
+
+[fetch]
+  prune = true
+
+[push]
+  autoSetupRemote = true
+
+[pull]
+  rebase = false
+
+[merge]
+  tool = vimdiff
+  conflictstyle = zdiff3
+
+[mergetool]
+  prompt = false
+
+[core]
+  pager = delta
+
+[pager]
+  branch = false
+  diff = delta tui
+  show = delta tui
+  log = delta tui
+  status = delta tui
+  blame = delta tui
+
+[interactive]
+  diffFilter = delta --color-only
+
+[delta]
+  navigate = true
+  dark = true
+  line-numbers = true
+  # side-by-side = true
+
+[include]
+  path = ~/.config/git/config.local
+
+
+# [color "branch"]
+#   current = yellow black
+#   local = yellow
+#   remote = magenta
+# [color "diff"]
+#   meta = yellow bold
+#   frag = magenta bold
+#   old = red reverse
+#   new = green reverse
+#   whitespace = white reverse
+# [color "status"]
+#   added = yellow
+#   changed = green
+#   untracked = cyan reverse
+#   branch = magenta

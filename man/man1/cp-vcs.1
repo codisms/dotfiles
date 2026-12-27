@@ -1,0 +1,100 @@
+.TH CP-VCS 1 "December 2026" "User Commands" "User Manuals"
+.SH NAME
+cp-vcs \- copy or sync directories recursively while respecting .gitignore rules
+.SH SYNOPSIS
+.B cp-vcs
+[\fB\-E\fR|\fB\-\-exclude\fR \fIglob\fR]
+[\fB\-I\fR|\fB\-\-include\fR \fIglob\fR]
+[\fB\-s\fR|\fB\-\-sync\fR]
+[\fB\-\-prune\-empty\-dirs\fR]
+[\fB\-n\fR|\fB\-\-dry\-run\fR]
+[\fB\-h\fR|\fB\-\-help\fR]
+.I source_dir
+.I dest_dir
+.br
+.B cp \-R \-\-ignore\-vcs
+[\fIcp-vcs-options\fR]
+.I source_dir
+.I dest_dir
+.SH DESCRIPTION
+.B cp-vcs
+recursively copies
+.I source_dir
+to
+.I dest_dir
+(creating
+.I dest_dir
+if it does not exist) while omitting files and directories matched by
+.I .gitignore
+files or the global gitignore (\fI~/.config/git/ignore\fR).
+.PP
+Unlike
+.BR git\-archive (1),
+.B cp-vcs
+includes hidden dotfiles, the
+.I .git
+directory and its contents, and empty directories by default (unless excluded or pruned). User
+.BR fd (1)
+and
+.BR ripgrep (1)
+global ignore/configuration files are bypassed so ignore behavior matches Git rules strictly.
+.PP
+When the
+.B cp
+shell wrapper is loaded, invoking
+.B cp \-R \-\-ignore\-vcs
+delegates directly to
+.BR cp-vcs .
+.SH OPTIONS
+.TP
+.BR \-E ", " \-\-exclude " \fIglob\fR"
+Exclude files or directories matching ripgrep glob syntax (may be specified multiple times).
+.TP
+.BR \-I ", " \-\-include " \fIglob\fR"
+Force-include gitignored files or directories matching ripgrep glob syntax (may be specified multiple times).
+.TP
+.BR \-s ", " \-\-sync
+Perform a full sync by deleting any files or directories in
+.I dest_dir
+that do not exist (or are ignored/excluded) in
+.IR source_dir .
+.TP
+.B \-\-prune\-empty\-dirs
+Remove empty directories from
+.I dest_dir
+after copying.
+.TP
+.BR \-n ", " \-\-dry\-run
+Preview all copy and deletion operations without creating directories, copying files, or deleting anything on disk.
+.TP
+.BR \-h ", " \-\-help
+Display usage instructions and exit.
+.SH EXIT STATUS
+.TP
+.B 0
+Copy or sync completed successfully.
+.TP
+.B 1
+Invalid option, missing or extra arguments, nonexistent
+.IR source_dir ,
+or
+.I source_dir
+and
+.I dest_dir
+resolve to the same path.
+.SH EXAMPLES
+.TP
+Copy a development tree while skipping build artifacts and dependencies:
+.B cp \-R \-\-ignore\-vcs ~/Development ~/My\e Drive/Development
+.TP
+Copy a project while force-including local environment files:
+.B cp \-R \-\-ignore\-vcs ~/project ~/project.bak \-\-include '.env' \-\-include '.env.*'
+.TP
+Preview a full sync with deletions and empty-directory pruning:
+.B cp-vcs \-\-sync \-\-prune\-empty\-dirs \-\-dry\-run ./src ./dest
+.SH SEE ALSO
+.BR cp (1),
+.BR rsync (1),
+.BR rg (1),
+.BR fd (1),
+.BR gitignore (5)

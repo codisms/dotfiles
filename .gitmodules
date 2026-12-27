@@ -1,3 +1,0 @@
-[submodule "repos/antigen"]
-	path = repos/antigen
-	url = https://github.com/zsh-users/antigen.git

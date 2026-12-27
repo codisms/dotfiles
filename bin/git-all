@@ -1,13 +1,100 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# @file git-all
+# @brief Runs any Git command across multiple repositories under the current directory.
+# @description
+#   Discovers Git repositories in first-level subdirectories (or all nested subdirectories
+#   when `-r` / `--recurse` is passed) using `fd`, prints a header banner per repository,
+#   and executes the requested Git command.
+#
+# @option -r | --recurse Recursively search all subdirectories instead of only immediate children.
+# @option -h | --help Display usage help and exit.
+#
+# @example
+#   git all pull
+#   git all -r status -s
+#   git all orphan prune
 
-#for folder in $(find . -maxdepth 2 -name .git -type d | sort); do
-for folder in $(find . -maxdepth 2 -name .git | sort); do
-	if ! [[ $folder =~ ^\./\..+$ ]]; then
-		folder=$(dirname ${folder})
-		cd ${folder}
-		printf "\e[35m%.100s\e[0m\n" "$(printf '== %s %s x' $(pwd) $(printf "%.1s" ={1..300}))"
-		git $@
-		cd ..
-	fi
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/DefaultScriptInit.sh"
+# Load custom git() wrapper
+source "$SCRIPT_DIR/../config/profile/rc/02.git-alias.sh"
+
+RECURSE=0
+POSITIONAL_ARGS=()
+
+usage() {
+  cat << EOF
+Usage: git all [options] <git-command> [args...]
+
+Options:
+  -r, --recurse         Search all nested subdirectories recursively (default: immediate children only)
+  -h, --help            Display this help message and exit
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -r | --recurse)
+      RECURSE=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      POSITIONAL_ARGS+=("$@")
+      break
+      ;;
+    *)
+      POSITIONAL_ARGS+=("$@")
+      break
+      ;;
+  esac
 done
 
+set -- ${POSITIONAL_ARGS[@]+"${POSITIONAL_ARGS[@]}"}
+
+if [[ $# -eq 0 ]]; then
+  echoc :error: "Error: Missing Git subcommand."
+  usage >&2
+  exit 1
+fi
+
+if ! command -v fd > /dev/null 2>&1; then
+  echoc :error: "Error: 'fd' is required but not installed."
+  exit 1
+fi
+
+fd_args=(
+  --hidden
+  --prune
+  --glob '.git'
+  --min-depth 2
+  --exclude '.*/*'
+  --exclude '*/.*/*'
+)
+if ((!RECURSE)); then
+  fd_args+=(--max-depth 2)
+fi
+
+repos=()
+while IFS= read -r git_entry; do
+  [[ -n "$git_entry" ]] && repos+=("${git_entry%/.git}")
+done < <(fd "${fd_args[@]}" . | sed 's|^\./||; s|/$||' | LC_ALL=C sort -f)
+
+if [[ ${#repos[@]} -eq 0 ]]; then
+  echoc :warning: "No Git repositories found."
+  exit 0
+fi
+
+for dir in "${repos[@]}"; do
+  echoc :headerline: "$dir"
+
+  if [[ "$1" =~ ^(pull|push|fetch)$ && -z "$(git -C "$dir" remote)" ]]; then
+    echoc :orange: "No remote configured"
+    continue
+  fi
+
+  git -C "$dir" "$@"
+done

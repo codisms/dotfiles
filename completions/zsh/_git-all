@@ -1,0 +1,28 @@
+#compdef git-all _git-all
+
+_git-all() {
+  local -a opts cmds
+  opts=(
+    '(-r --recurse)'{-r,--recurse}'[Search all nested subdirectories recursively]'
+    '(-h --help)'{-h,--help}'[Display help message and exit]'
+  )
+  cmds=(
+    'pull:Fetch from and integrate with another repository or local branch'
+    'push:Update remote refs along with associated objects'
+    'fetch:Download objects and refs from another repository'
+    'status:Show the working tree status'
+    'branch:List, create, or delete branches'
+    'log:Show commit logs'
+    'diff:Show changes between commits, commit and working tree, etc'
+    'gc:Cleanup unnecessary files and optimize the local repository'
+    'orphan:List or prune local branches whose upstream branch is gone'
+    'history:Inspect object sizes or purge paths from history'
+  )
+
+  _arguments -s -S \
+    "$opts[@]" \
+    '1:git command:(($cmds))' \
+    '*::arg:_files'
+}
+
+_git-all "$@"

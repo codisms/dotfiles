@@ -1,0 +1,27 @@
+# set editing-mode vi
+
+# $if mode=vi
+# set keymap vi-command
+# "\C-a": beginning-of-line # Same as \x01
+# "\C-e": end-of-line       # Same as \x05
+# #"\e[H": beginning-of-line
+# #"\e[F": end-of-line
+# #"\eOH": beginning-of-line
+# #"\eOF": end-of-line
+
+# set keymap vi-insert
+# "\C-a": beginning-of-line # Same as \x01
+# "\C-e": end-of-line       # Same as \x05
+# #"\e[H": beginning-of-line
+# #"\e[F": end-of-line
+# #"\eOH": beginning-of-line
+# #"\eOF": end-of-line
+# $endif
+
+set editing-mode vi
+
+$if mode=vi
+set keymap vi-insert
+"\C-a": beginning-of-line
+"\C-e": end-of-line
+$endif

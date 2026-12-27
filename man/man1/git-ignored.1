@@ -1,0 +1,28 @@
+.TH GIT-IGNORED 1 "December 2026" "git-ignored" "User Commands"
+.SH NAME
+git-ignored \- list ignored files in the working tree with their matching ignore rule
+.SH SYNOPSIS
+.B git ignored
+[\fIpathspec\fR...]
+.SH DESCRIPTION
+.B git-ignored
+lists all untracked files in the current Git working tree that are excluded by standard ignore rules (\fB.gitignore\fR, \fB.git/info/exclude\fR, or global \fBcore.excludesFile\fR), displaying the ignore source file, line number, matching pattern, and file path in an aligned table.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Display usage help and exit.
+.SH ARGUMENTS
+.TP
+.I pathspec...
+Optional file or directory pathspec(s) used to limit which ignored files are inspected.
+.SH EXAMPLES
+.TP
+List all ignored files in the repository:
+.B git ignored
+.TP
+List ignored files under a specific directory:
+.B git ignored src/
+.SH SEE ALSO
+.BR git-check-ignore (1),
+.BR git-ls-files (1),
+.BR gitignore (5)

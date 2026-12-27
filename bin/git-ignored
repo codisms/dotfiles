@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# @file git-ignored
+# @brief Lists all ignored files in the working tree along with the ignore file, line number, and matching pattern.
+# @description
+#   Finds all untracked ignored files via `git ls-files --others --ignored --exclude-standard`,
+#   resolves the matching `.gitignore` (or global/info/exclude) rule via `git check-ignore --verbose`,
+#   and formats the output as an aligned table.
+#
+# @arg $@ string Optional pathspec(s) to restrict which ignored files are checked.
+#
+# @option -h | --help Display usage help and exit.
+#
+# @example
+#   git ignored
+#   git ignored src/
+
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/DefaultScriptInit.sh"
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  cat << EOF
+Usage: git ignored [pathspec...]
+
+Lists ignored files in the working tree with their matching ignore source, line number, and pattern.
+
+Options:
+  -h, --help            Display this help message and exit
+EOF
+  exit 0
+fi
+
+if ! git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
+  echoc :error: "Error: Not inside a Git working tree."
+  exit 1
+fi
+
+ignored_files=()
+while IFS= read -r -d '' file; do
+  ignored_files+=("$file")
+done < <(git ls-files -z --others --ignored --exclude-standard -- "$@")
+
+if [[ ${#ignored_files[@]} -eq 0 ]]; then
+  echo "No ignored files found."
+  exit 0
+fi
+
+printf '%s\0' "${ignored_files[@]}" \
+  | xargs -0 git check-ignore --verbose \
+  | awk -F'\t' '
+    BEGIN {
+      print "SOURCE\tLINE\tPATTERN\tFILE"
+    }
+    {
+      meta = $1
+      file = $2
+      # Split meta into source:line:pattern (handling patterns that may contain colons)
+      c1 = index(meta, ":")
+      src = substr(meta, 1, c1 - 1)
+      rest = substr(meta, c1 + 1)
+      c2 = index(rest, ":")
+      line = substr(rest, 1, c2 - 1)
+      pat = substr(rest, c2 + 1)
+      printf "%s\t%s\t%s\t%s\n", src, line, pat, file
+    }
+  ' | column -t -s $'\t'

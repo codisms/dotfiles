@@ -1,0 +1,74 @@
+#compdef echoc
+
+_echoc() {
+  local -a tags
+  tags=(
+    ':red::Red foreground'
+    ':lightred::Light red foreground'
+    ':green::Green foreground'
+    ':lightgreen::Light green foreground'
+    ':yellow::Yellow foreground'
+    ':darkyellow::Dark yellow foreground'
+    ':orange::Orange foreground'
+    ':blue::Blue foreground'
+    ':lightblue::Light blue foreground'
+    ':purple::Purple foreground'
+    ':magenta::Magenta foreground'
+    ':lightpurple::Light purple foreground'
+    ':lightmagenta::Light magenta foreground'
+    ':cyan::Cyan foreground'
+    ':lightcyan::Light cyan foreground'
+    ':white::White foreground'
+    ':lightgray::Light gray foreground'
+    ':black::Black foreground'
+    ':darkgray::Dark gray foreground'
+    ':redbg::Red background'
+    ':greenbg::Green background'
+    ':yellowbg::Yellow background'
+    ':bluebg::Blue background'
+    ':purplebg::Purple background'
+    ':magentabg::Magenta background'
+    ':cyanbg::Cyan background'
+    ':whitebg::White background'
+    ':blackbg::Black background'
+    ':bold::Bold text'
+    ':dim::Dim text'
+    ':italic::Italic text'
+    ':underline::Single underline'
+    ':doubleunderline::Double underline'
+    ':curlyunderline::Curly underline'
+    ':dottedunderline::Dotted underline'
+    ':dashedunderline::Dashed underline'
+    ':blinking::Blinking text'
+    ':inverse::Inverse video'
+    ':strikethrough::Strikethrough text'
+    ':redunderline::Red underline color'
+    ':greenunderline::Green underline color'
+    ':yellowunderline::Yellow underline color'
+    ':blueunderline::Blue underline color'
+    ':purpleunderline::Purple underline color'
+    ':cyanunderline::Cyan underline color'
+    ':whiteunderline::White underline color'
+    ':header::Header style'
+    ':subheader::Subheader style'
+    ':headerline::Full-width banner line'
+    ':error::Error style (stderr)'
+    ':warning::Warning style (stderr)'
+    ':warn::Warning alias (stderr)'
+    ':info::Info style'
+    ':debug::Debug style'
+    ':reset::Reset all styles'
+    ':nocolor::Reset foreground and background'
+    ':nocolorfg::Reset foreground color'
+    ':nocolorbg::Reset background color'
+  )
+
+  _arguments -s \
+    '(-n --skip-newline)'{-n,--skip-newline}'[Do not print a trailing newline]' \
+    '--skip-reset[Do not append an ANSI reset sequence at the end]' \
+    '(- *)'--test'[Print visual showcase of supported colors and styles]' \
+    '(- *)'{-h,--help}'[Show help message and exit]' \
+    '*:token or text:_describe -t tags "echoc tag" tags'
+}
+
+_echoc "$@"

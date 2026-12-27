@@ -1,0 +1,15 @@
+#compdef cp-vcs
+
+_cp-vcs() {
+  _arguments -s \
+    '*'{-E,--exclude}'[Exclude files or directories matching glob]:glob:' \
+    '*'{-I,--include}'[Force-include ignored files or directories matching glob]:glob:' \
+    '(-s --sync)'{-s,--sync}'[Delete files/directories in destination not present in source]' \
+    '--prune-empty-dirs[Remove empty directories in destination after copying]' \
+    '(-n --dry-run)'{-n,--dry-run}'[Preview copy and delete actions without modifying disk]' \
+    '(- *)'{-h,--help}'[Display help message and exit]' \
+    '1:source directory:_directories' \
+    '2:destination directory:_directories'
+}
+
+_cp-vcs "$@"

@@ -1,0 +1,57 @@
+#compdef git-history
+
+_git-history() {
+  local -a subcmds
+  subcmds=(
+    'ls:Inspect largest files, directories, or single-file revision history'
+    'list:Alias for ls'
+    'show:Display the last committed version of a file before deletion'
+    'cat:Alias for show'
+    'view:Alias for show'
+    'rm:Permanently purge matching files, directories, or globs from Git history'
+    'purge:Alias for rm'
+  )
+
+  if ((CURRENT == 2)); then
+    _describe -t subcommands 'git-history command' subcmds
+    return
+  fi
+
+  case "$words[2]" in
+    show | cat | view)
+      _arguments -s \
+        '(-c --commit)'{-c,--commit}'[Show file at a specific commit SHA or revision]:commit:' \
+        '--raw[Output raw file contents without pager or syntax highlighting]' \
+        '(- *)'{-h,--help}'[Display help message and exit]' \
+        '1:repository file path:_files'
+      ;;
+    rm | purge)
+      _arguments -s \
+        '(-f --follow)'{-f,--follow}'[Follow and include renamed/copied paths sharing identical blobs]' \
+        '(-y --yes)'{-y,--yes}'[Skip interactive confirmation prompt]' \
+        '--no-backup[Do not create a git bundle backup before rewriting]' \
+        '(-w --no-truncate)'{-w,--no-truncate}'[Do not truncate commit subjects]' \
+        '--color=-[Control ANSI color output]:when:(always auto never)' \
+        '--no-color[Disable ANSI color output]' \
+        '(- *)'{-h,--help}'[Display help message and exit]' \
+        '*:repository path or pattern:_files'
+      ;;
+    *)
+      _arguments -s \
+        '-n[Number of top entries to display (0 = all)]:count:' \
+        '(-d --depth)'{-d,--depth}'[Group by directory depth]:level:' \
+        '(-s --sort)'{-s,--sort}'[Sort column]:column:(packed size file)' \
+        '(-t --tree)'{-t,--tree}'[Display visual percentage bars]' \
+        '--deleted-only[Only show items that no longer exist on HEAD]' \
+        '--output[Raw machine-readable output format]:format:(csv tsv text)' \
+        '--no-others[Omit the others summary row]' \
+        '(-w --no-truncate)'{-w,--no-truncate}'[Do not truncate paths or commit subjects]' \
+        '--color=-[Control ANSI color output]:when:(always auto never)' \
+        '--no-color[Disable ANSI color output]' \
+        '(- *)'{-h,--help}'[Display help message and exit]' \
+        '1:path:_files'
+      ;;
+  esac
+}
+
+_git-history "$@"

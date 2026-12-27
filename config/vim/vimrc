@@ -1,0 +1,479 @@
+" Disable compatibility with vi which can cause unexpected issues.
+set nocompatible
+
+
+" Define some directories
+let g:vim_dir = $HOME . "/.config/vim"
+call mkdir(g:vim_dir, "p", 0700)
+let g:vim_state = $HOME . "/.local/state/vim"
+call mkdir(g:vim_state, "p", 0700)
+let g:vim_share = $HOME . "/.local/share/vim"
+call mkdir(g:vim_share, "p", 0700)
+let g:vim_plugged = g:vim_share . '/plugged'
+call mkdir(g:vim_plugged, "p", 0700)
+
+let &runtimepath = g:vim_dir . ',' . g:vim_share . ',' . &runtimepath . ',' . g:vim_share . '/after,' . g:vim_dir . '/after'
+
+" Keep coc.nvim config in ~/.config/vim and extension data in ~/.local/share/vim/coc
+let g:coc_config_home = g:vim_dir
+let g:coc_data_home   = g:vim_share . "/coc"
+call mkdir(g:coc_data_home, "p", 0700)
+
+
+" ==[ Load plugins ]===============================================================================================================================================
+
+if filereadable(g:vim_share . '/autoload/plug.vim')
+  execute 'source ' . fnameescape(g:vim_share . '/autoload/plug.vim')
+
+  call plug#begin(g:vim_plugged)
+
+  Plug 'sheerun/vim-polyglot'
+  Plug 'vim-scripts/dbext.vim'
+  Plug 'itchyny/lightline.vim'
+  "Plug 'sgur/vim-editorconfig'
+  Plug 'tpope/vim-abolish'
+  Plug 'https://codeberg.org/lifepillar/vim-solarized8'
+  Plug 'embear/vim-localvimrc'
+
+  if executable('node')
+    Plug 'neoclide/coc.nvim', {'branch': 'release'}
+  endif
+
+  call plug#end()
+endif
+
+
+" ==[ Key mappings ]==============================================================================================================================================
+
+" Map leader from backslash to space
+let mapleader = "\<Space>"
+
+" <Space><Space> to clear search highlights
+nnoremap <silent> <leader><Space> :nohlsearch<CR>
+
+" Tab navigation mappings (<Space> + t...)
+" Jump to the first tab
+"nnoremap <leader>tk :tabfirst<CR>
+" Jump to the next tab
+"nnoremap <leader>tl :tabnext<CR>
+" Jump to the previous tab
+"nnoremap <leader>th :tabprev<CR>
+" Jump to the last tab
+"nnoremap <leader>tj :tablast<CR>
+" Close the current tab
+"nnoremap <leader>tq :tabclose<CR>
+" Open a new empty tab
+"nnoremap <leader>tc :tabnew<CR>
+" Jump directly to tab 1 through 9
+"nnoremap <leader>t1 1gt
+"nnoremap <leader>t2 2gt
+"nnoremap <leader>t3 3gt
+"nnoremap <leader>t4 4gt
+"nnoremap <leader>t5 5gt
+"nnoremap <leader>t6 6gt
+"nnoremap <leader>t7 7gt
+"nnoremap <leader>t8 8gt
+"nnoremap <leader>t9 9gt
+
+" Window key mappings
+" Cycle cursor to the next split window
+"noremap <Tab> <C-W>w
+" Move cursor to the split window to the left
+"nnoremap <C-h> <C-w>h
+" Move cursor to the split window below
+"nnoremap <C-j> <C-w>j
+" Move cursor to the split window above
+"nnoremap <C-k> <C-w>k
+" Move cursor to the split window to the right
+"nnoremap <C-l> <C-w>l
+" Jump to the previously active split window
+"nnoremap <C-;> <C-w>;
+" Open a new horizontal split below
+"nnoremap <C-w>- :split<CR>
+" Open a new vertical split to the right
+"nnoremap <C-w>\| :vsplit<CR>
+
+" Window scrolling
+" Scroll viewport horizontally half a screen width to the left
+noremap <C-h> zH
+" Scroll viewport horizontally half a screen width to the right
+noremap <C-l> zL
+
+" Disable arrow keys in Normal, Visual, and Insert modes to enforce hjkl navigation
+noremap <Up> <NOP>
+noremap <Down> <NOP>
+noremap <Left> <NOP>
+noremap <Right> <NOP>
+inoremap <Up> <NOP>
+inoremap <Down> <NOP>
+inoremap <Left> <NOP>
+inoremap <Right> <NOP>
+
+" Toggles the built-in netrw file explorer in a new vertical split window to the left of your current file
+nnoremap <C-e> :Lexplore<cr>
+
+
+" ==[ Settings ]==================================================================================================================================================
+
+" Logging : https://vimdoc.sourceforge.net/htmldoc/options.html#'verbose'
+"set verbose=12
+"set verbosefile=/tmp/vim.log
+
+
+" Vim's internal file explorer settings
+let g:netrw_liststyle = 3         " Show tree navigation rather than flat
+let g:netrw_banner = 0            " Hide the top info banner
+let g:netrw_browse_split = 4      " Opens the file in the previously active window
+"let g:netrw_altv = 1              " Open vertical splits to the right
+let g:netrw_winsize = 25          " Set sidebar width to 25%
+let g:netrw_sizestyle = "h"       " Human-readable file sizes (K, M, G)
+
+" Automatically open the netrw file explorer in a vertical split on the left every time you launch Vim
+"augroup ProjectDrawer
+"  autocmd!
+"  autocmd VimEnter * :Vexplore | wincmd p
+"augroup END
+
+
+" Create state folders directly
+for s:dir in ['/undo', '/swap', '/backup', '/view']
+  call mkdir(g:vim_state . s:dir, "p", 0700)
+endfor
+
+" Maintain undo history between sessions
+set undofile
+let &undodir   = g:vim_state . "/undo//"
+
+" turn off undo file for temporary files in /tmp, /private/tmp, /var/folder/*
+augroup vimrc
+  autocmd!
+  autocmd BufReadPre,BufNewFile /tmp/*,/private/tmp/*,/var/folders/* setlocal noundofile
+augroup END
+
+" Centralize swap files
+let &directory = g:vim_state . "/swap//"
+
+" Centralize backup files
+set writebackup       " Write to a temp file before renaming to actual file
+set backup            " Retains backup file from above
+let &backupdir = g:vim_state . "/backup//"
+
+" For editing crontab, don't use a temp file; direct write
+au FileType crontab setlocal bkc=yes
+
+" Centralize view files
+let &viewdir = g:vim_state . "/view//"
+
+
+" A history of ":" commands, and a history of previous search patterns
+set history=1000
+
+" Start viminfo settings fresh so defaults don't conflict
+set viminfo=
+set viminfo+='100    " Remember marks for 100 files (default: 100)
+set viminfo+=<50     " Save up to 50 lines per register (default: 50)
+set viminfo+=s10     " Skip registers larger than 10KB (default: 10)
+set viminfo+=h       " Disable search highlighting on startup (default: enabled)
+"set viminfo+=%       " Save and restore open buffer list
+" Relocate the file using the modern descriptive option
+let &viminfofile = g:vim_state . "/viminfo"
+
+
+" Enable auto completion menu after pressing TAB.
+set wildmenu
+" Make wildmenu behave like similar to Bash completion.
+set wildmode=list:longest
+" There are certain files that we would never want to edit with Vim.
+" Wildmenu will ignore files with these extensions.
+set wildignore=*.docx,*.jpg,*.png,*.gif,*.pdf,*.pyc,*.exe,*.flv,*.img,*.xlsx
+
+" No audible bell on error and flash the screen instead
+set noerrorbells
+set visualbell
+
+" Show partial commands in the last line of the screen
+set showcmd
+
+" Always display the status line, even if only one window is displayed
+set laststatus=2
+
+
+" Set tab stop to 2 characters/spaces
+set tabstop=2
+set shiftwidth=2
+" Pressing tab inserts spaces, not \t
+set expandtab
+set softtabstop=2
+
+augroup FiletypeIndentation
+  autocmd!
+  " Set tab stop for C/C++ to 4 spaces
+  autocmd FileType c,cpp   setlocal tabstop=4 softtabstop=4 shiftwidth=4 expandtab | let &l:listchars .= ",leadmultispace:⦙   "
+  " Set tab stop for go and make files to actual tab characters (\t)
+  autocmd FileType go,make   setlocal noexpandtab
+  " Don't show leadmultispace for markdown and plain text files
+  autocmd FileType text,markdown let &l:listchars = 'tab:▸ ,trail:·'
+augroup END
+
+
+" Jump to the last position when reopening a file
+augroup RestoreCursorAndFolds
+  autocmd!
+  autocmd BufReadPost * if line("'\"") > 1 && line("'\"") <= line("$") | exe "normal! g'\"" | endif
+  " Save and load folds (only for real files, ignoring special plugin/scratch buffers)
+  autocmd BufWinLeave * if &buftype ==# '' && expand('%') !=# '' | silent! mkview | endif
+  autocmd BufWinEnter * if &buftype ==# '' && expand('%') !=# '' | silent! loadview | endif
+augroup END
+
+
+set foldmethod=indent     " indents specify folds
+"set foldmethod=syntax     " syntax highlighting items specify folds
+set foldcolumn=0          " defines 1 col at window left, to indicate folding
+set foldnestmax=10        " Caps nested folds at X levels deep
+"set nofoldenable          " Forces all folds to start completely open when you load a buffer
+
+" Use syntax folding for specified file types
+augroup CustomFolding
+  autocmd!
+  autocmd FileType json,xml,c,cpp setlocal foldmethod=syntax
+augroup END
+
+
+" Display line numbers on the left
+set number
+
+" Automatically indent the next line
+set autoindent
+
+" Draws a vertical highlighted guide at column 80 (a soft wrap reminder) and highlights every column from 100 to 999 as a hard warning wall
+let &colorcolumn="80,".join(range(100,999),",")
+
+" Highlight cursor line underneath the cursor horizontally.
+set cursorline
+
+" Enables Vim's built-in filetype detection, loads language-specific ftplugin scripts, and turns on smart language-aware indentation
+filetype plugin indent on
+" Tells Vim's built-in SQL syntax and completion engine (as well as plugins like dbext) to default .sql files to PostgreSQL syntax instead of generic ANSI SQL.
+let g:sql_type_default = 'pgsql'
+
+
+" Edit binary using xxd-format
+let s:binary_exts = [
+  \ '*.bin', '*.dat',
+  \ '*.so', '*.dylib', '*.dll', '*.exe', '*.o', '*.obj', '*.wasm',
+  \ '*.img', '*.rom', '*.hex',
+  \ '*.db', '*.sqlite', '*.sqlite3', '*.pb', '*.parquet',
+  \ '*.gif', '*.jpg', '*.jpeg', '*.png', '*.webp'
+  \ ]
+
+augroup Binary
+  autocmd!
+  execute 'autocmd BufReadPre   ' . join(s:binary_exts, ',') . ' if getfsize(expand("<afile>")) < 10485760 | let &bin=1 | endif'
+  execute 'autocmd BufReadPost  ' . join(s:binary_exts, ',') . ' if &bin && executable("xxd") | %!xxd | set ft=xxd | endif'
+  execute 'autocmd BufWritePre  ' . join(s:binary_exts, ',') . ' if &bin && executable("xxd") | %!xxd -r | endif'
+  execute 'autocmd BufWritePost ' . join(s:binary_exts, ',') . ' if &bin && executable("xxd") | %!xxd | set nomod | endif'
+augroup END
+
+command! HexToggle if &ft !=# 'xxd' | setlocal bin | %!xxd | setlocal ft=xxd | else | %!xxd -r | setlocal nobin | filetype detect | endif
+
+
+" Automatically read files when they've changed on disk
+set autoread
+augroup AutoReload
+  autocmd!
+  autocmd FocusGained,BufEnter,CursorHold,CursorHoldI * if mode() != 'c' | checktime | endif
+augroup END
+
+" Jumps to matches live as you type your search pattern
+set incsearch
+" Highlight search results throughout file
+set hlsearch
+" Use case insensitive search, except when using capital letters
+set ignorecase
+set smartcase
+
+" Show trailing spaces and all tabs
+set list
+let &listchars  = "tab:▸ "
+let &listchars .= ",trail:·"
+let &listchars .= ",leadmultispace:⦙ "
+"let &listchars .= ",eol:¬"
+
+"highlight SpecialKey ctermfg=Red cterm=NONE
+" Colors those listchars symbols in Solarized Orange; need to be before setting colorscheme
+augroup CustomHighlights
+  autocmd!
+  autocmd ColorScheme * highlight SpecialKey cterm=NONE ctermfg=224 gui=NONE guifg=#cb4b16 ctermbg=NONE guibg=NONE
+augroup END
+
+
+" ==[ vim-localvimrc ]============================================================================================================================================
+
+" List of filenames of local vimrc files. The given name can include a directory name such as ".config/localvimrc".
+let g:localvimrc_name = [ ".vimrc", "vimrc" ]
+" Source the found local vimrc files in a sandbox for security reasons.
+let g:localvimrc_sandbox = 1
+" Ask before sourcing any local vimrc file.
+let g:localvimrc_ask = 1
+" Make the decisions given when asked before sourcing local vimrc files persistent over multiple vim runs and instances.
+let g:localvimrc_persistent = 1
+" Filename used for storing persistent decisions made when asked before sourcing local vimrc files.
+let g:localvimrc_persistence_file = g:vim_state . "/localvimrc_persistent"
+" There is no reason for vim-localvimrc to re-source it a second time
+let g:localvimrc_blacklist = [ '^' . escape(expand(g:vim_dir), '\.') . '/vimrc$' ]
+
+
+" ==[ dbext.vim ]=================================================================================================================================================
+
+" Sets the height of the SQL query output window at the bottom of your screen
+let g:dbext_default_buffer_lines = 20
+" Sets your default database engine to PostgreSQL
+let g:dbext_default_type = 'PGSQL'
+" Sets default username to 'postgres'
+let g:dbext_default_user = 'postgres'
+" Stores your executed SQL query history
+let g:dbext_default_history_file = g:vim_state . '/dbext_sql_history'
+" Number of entries to record in history
+let g:dbext_default_history_size = 250
+" Echoes the exact database command line being run in Vim's message bar so you can verify connection flags and targets.
+let g:dbext_default_display_cmd_line = 1
+
+" dbext key mappings
+"nnoremap <C-C> :DBPromptForBufferParameters<cr>
+"nnoremap <C-E> :DBExecSQLUnderCursor<cr>
+"inoremap <C-E> <C-\><C-O>:DBExecSQLUnderCursor<cr>
+"map <F5> <Plug>DBExecSQLUnderCursor
+
+
+" ==[ vim-solarized8 ]============================================================================================================================================
+
+" Use 24-bit RGB true colors
+set termguicolors
+" adjust how strongly invisible characters (listchars), line numbers, and comments stand out
+"let g:solarized_visibility = "high"
+"let g:solarized_contrast = "high"
+" Instructs solarized8 to load its dark palette variant
+set background=dark
+" Activates the vim-solarized8 theme
+try
+  colorscheme solarized8
+catch /^Vim\%((\a\+)\)\=:E185/
+  colorscheme default
+endtry
+
+" These force 24-bit color escape codes inside tmux or screen when $TERM doesn't advertise true-color support.
+" In Vim 9.1+, you only need to uncomment these if termguicolors looks monochrome inside tmux.
+"let &t_8f = "\<Esc>[38;2;%lu;%lu;%lum"
+"let &t_8b = "\<Esc>[48;2;%lu;%lu;%lum"
+
+
+" ==[ coc.nvim ]==================================================================================================================================================
+
+if executable('node')
+  " Add to ~/.vimrc or ~/.config/nvim/init.vim
+  let g:coc_global_extensions = []
+  "let g:coc_global_extensions += ['@tcx4c70/coc-csharp']
+  "let g:coc_global_extensions += ['coc-angular']
+  "let g:coc_global_extensions += ['coc-css']
+  "let g:coc_global_extensions += ['coc-docker']
+  let g:coc_global_extensions += ['coc-eslint']
+  "let g:coc_global_extensions += ['coc-go']
+  "let g:coc_global_extensions += ['coc-html']
+  "let g:coc_global_extensions += ['coc-java']
+  let g:coc_global_extensions += ['coc-json']
+  let g:coc_global_extensions += ['coc-markdownlint']
+  let g:coc_global_extensions += ['coc-prettier']
+  "let g:coc_global_extensions += ['coc-pyright']
+  let g:coc_global_extensions += ['coc-rust-analyzer']
+  let g:coc_global_extensions += ['coc-sh']
+  let g:coc_global_extensions += ['coc-sql']
+  let g:coc_global_extensions += ['coc-tsserver']
+  let g:coc_global_extensions += ['coc-yaml']
+
+
+  " Vim completion popup menu
+  set completeopt=menuone,noinsert,noselect
+  " Makes cursor highlights and diagnostic popups feel snappy.
+  set updatetime=300
+  " Prevents the text from shifting left and right every time coc.nvim adds or removes an error/warning icon in the gutter.
+  set signcolumn=yes
+
+  function! CheckBackspace() abort
+    let col = col('.') - 1
+    return !col || getline('.')[col - 1] =~# '\s'
+  endfunction
+
+  " Trigger completion with Tab and navigate the completion menu
+  inoremap <silent><expr> <TAB>
+    \ coc#pum#visible() ? coc#pum#next(1) :
+    \ CheckBackspace() ? "\<Tab>" :
+    \ coc#refresh()
+  inoremap <expr><S-TAB> coc#pum#visible() ? coc#pum#prev(1) : "\<C-h>"
+  inoremap <silent><expr> <CR> coc#pum#visible() ? coc#pum#confirm() : "\<C-g>u\<CR>\<c-r>=coc#on_enter()\<CR>"
+
+
+  " GoTo code navigation
+  nmap <silent> gd <Plug>(coc-definition)
+  nmap <silent> gy <Plug>(coc-type-definition)
+  nmap <silent> gi <Plug>(coc-implementation)
+  nmap <silent> gr <Plug>(coc-references)
+
+  " Use K to show documentation in preview window
+  nnoremap <silent> K :call ShowDocumentation()<CR>
+
+  function! ShowDocumentation()
+    if CocAction('hasProvider', 'hover')
+      call CocActionAsync('doHover')
+    else
+      call feedkeys('K', 'in')
+    endif
+  endfunction
+
+  " Navigate diagnostics (errors/warnings)
+  nmap <silent> [g <Plug>(coc-diagnostic-prev)
+  nmap <silent> ]g <Plug>(coc-diagnostic-next)
+
+  " Symbol renaming and quick-fix code actions
+  nmap <leader>rn <Plug>(coc-rename)
+  nmap <leader>ac <Plug>(coc-codeaction-cursor)
+endif
+
+" ==[ lightline.vim ]=============================================================================================================================================
+
+function! CocStatus() abort
+  return exists('*coc#status') ? coc#status() : ''
+endfunction
+
+let g:lightline = {
+  \ 'colorscheme': 'solarized',
+  \ 'active': {
+  \   'left': [ [ 'mode', 'paste' ],
+  \             [ 'cocstatus', 'readonly', 'filename', 'modified' ] ]
+  \ },
+  \ 'component_function': {
+  \   'cocstatus': 'CocStatus'
+  \ },
+  \ }
+
+if executable('node')
+  augroup LightlineCoc
+    autocmd!
+    autocmd User CocStatusChange,CocDiagnosticChange call lightline#update()
+  augroup END
+endif
+
+" ==[ vim-polyglot ]==============================================================================================================================================
+
+" Prevent vim-polyglot from hiding syntax characters (like JSON quotes or Markdown markers)
+"let g:polyglot_disabled = ['autoindent'] " Optional: only if polyglot's indent rules conflict with yours
+let g:vim_json_conceal = 0
+let g:markdown_syntax_conceal = 0
+
+
+" ==[ vim-editorconfig ]==========================================================================================================================================
+
+" Avoid applying .editorconfig rules to temporary Git commit/diff buffers
+let g:EditorConfig_exclude_patterns = ['fugitive://.*', 'scp://.*']
+
+
+" ==[ vim-abolish ]===============================================================================================================================================

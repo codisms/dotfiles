@@ -1,0 +1,11 @@
+#compdef find-symlinks
+
+_find-symlinks() {
+  _arguments -s \
+    '(--rm --delete)'{--rm,--delete}'[Remove all matching symlinks]' \
+    '(-f --force)'{-f,--force}'[Skip confirmation prompt when removing symlinks]' \
+    '(-h --help)'{-h,--help}'[Display help message and exit]' \
+    '1:target directory:_directories'
+}
+
+_find-symlinks "$@"

@@ -1,0 +1,27 @@
+#compdef git-orphan _git-orphan
+
+_git-orphan() {
+  local context state state_descr line
+  typeset -A opt_args
+
+  _arguments -C \
+    '(-h --help)'{-h,--help}'[Display help message and exit]' \
+    '1:command:((ls\:"List local branches whose upstream branch is gone" list\:"Alias for ls" rm\:"Delete local branches whose upstream branch is gone" prune\:"Alias for rm"))' \
+    '*::arg:->args' && return 0
+
+  case "$line[1]" in
+    rm | prune)
+      _arguments -s -S \
+        '(-f --force)'{-f,--force}'[Force delete branches using git branch -D]' \
+        '--no-fetch[Skip running git fetch --prune first]' \
+        '(-h --help)'{-h,--help}'[Display help message and exit]'
+      ;;
+    *)
+      _arguments -s -S \
+        '--no-fetch[Skip running git fetch --prune first]' \
+        '(-h --help)'{-h,--help}'[Display help message and exit]'
+      ;;
+  esac
+}
+
+_git-orphan "$@"

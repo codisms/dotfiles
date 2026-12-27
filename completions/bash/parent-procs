@@ -1,0 +1,19 @@
+# shellcheck shell=bash
+
+_parent_procs() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+
+  if [[ "$cur" == -* ]]; then
+    mapfile -t COMPREPLY < <(compgen -W "-h --help" -- "$cur")
+    return 0
+  fi
+
+  if ((COMP_CWORD == 1)); then
+    local pids
+    pids=$(ps -axo pid= | tr -d ' ')
+    mapfile -t COMPREPLY < <(compgen -W "$pids" -- "$cur")
+  fi
+  return 0
+}
+
+complete -F _parent_procs parent-procs

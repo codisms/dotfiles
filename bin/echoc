@@ -1,0 +1,356 @@
+#!/usr/bin/env bash
+# @file echoc
+# @brief Command-line wrapper for the `echoc` colorized terminal output library.
+# @description Parses CLI flags (`--help`, `--test`, `-n`, `--skip-reset`), forwards formatting
+#   tokens and text to the `echoc` library function (routing `:error:` / `:warning:` messages
+#   to stderr), and prevents recursive self-execution.
+
+#x# cSpell:disable
+
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/DefaultScriptInit.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/Echoc.sh"
+
+# @description Prints command-line usage instructions, supported options, and inline `:tag:` reference.
+#
+# @stdout Formatted usage text.
+EchocCli::private::usage() {
+  cat << 'EOF'
+Usage: echoc [OPTIONS] [--] [TOKEN_OR_TEXT ...]
+
+Print colorized and formatted text using inline :tag: tokens.
+Messages containing :error:, :warning:, or :warn: are printed to stderr.
+
+Options:
+  -n, --skip-newline   Do not print a trailing newline
+      --skip-reset     Do not append an ANSI reset sequence at the end of output
+      --test           Print a visual showcase of all supported colors and styles
+  -h, --help           Show this help message and exit
+  --                   Stop option parsing; treat remaining arguments as text/tokens
+
+Environment Variables:
+  COLOR_MODE           "auto" (default: TTY & no NO_COLOR), "on" (always), or "off" (never)
+  NO_COLOR             Disables colors when COLOR_MODE is "auto" or unset
+
+Inline Tags:
+  Colors:     :red: :lightred: :green: :lightgreen: :yellow: :darkyellow: :orange:
+              :blue: :lightblue: :purple: :magenta: :lightpurple: :lightmagenta:
+              :cyan: :lightcyan: :white: :lightgray: :black: :darkgray:
+  Background: :redbg: :greenbg: :yellowbg: :bluebg: :purplebg: :cyanbg: :whitebg: :blackbg:
+  256-Color:  :color0: .. :color255: (foreground)
+              :color0bg: .. :color255bg: (background)
+  Truecolor:  :rgb(R,G,B): / :#RRGGBB: / :#RGB: (foreground, 0-255 / hex)
+              :rgb(R,G,B)bg: / :#RRGGBBbg: / :#RGBbg: (background)
+  Styles:     :bold: :dim: :italic: :underline: :doubleunderline: :curlyunderline:
+              :dottedunderline: :dashedunderline: :blinking: :inverse: :strikethrough:
+              :redunderline: :greenunderline: :yellowunderline: :blueunderline:
+              :purpleunderline: :cyanunderline: :whiteunderline:
+  Semantic:   :header: :subheader: :headerline: :error: :warning: :warn: :info: :debug:
+              (Note: :error:, :warning:, and :warn: write to stderr; all others write to stdout)
+  Resets:     :reset: :nocolor: :nocolorfg: :nocolorbg: :nobold: :nodim: :noitalic:
+              :nounderline: :noblinking: :noinverse: :nostrikethrough: :nounderlinecolor:
+EOF
+}
+
+# Helper to print a single formatted showcase cell; optionally pads to cell_width
+print_showcase_cell() {
+  local entry="$1"
+  local cell_width="${2:-0}"
+
+  if [[ -z "$entry" ]]; then
+    ((cell_width > 0)) && printf '%*s' "$cell_width" ''
+    return 0
+  fi
+
+  local tags_str="" prefix="" label="" suffix="" tag=""
+  IFS='|' read -r tags_str prefix label suffix <<< "$entry"
+
+  local -a tag_tokens=()
+  local -a style_args=()
+  IFS=':' read -ra tag_tokens <<< "$tags_str"
+  for tag in "${tag_tokens[@]}"; do
+    style_args+=(":${tag}:")
+  done
+
+  echoc -n "$prefix" "${style_args[@]}" " ${label}" :reset: "$suffix"
+
+  if ((cell_width > 0)); then
+    local plain="${prefix} ${label}${suffix}"
+    local pad_len=$((cell_width - ${#plain}))
+    ((pad_len < 2)) && pad_len=2
+    printf '%*s' "$pad_len" ''
+  fi
+}
+
+# @description Outputs a visual showcase of all supported colors, backgrounds, semantic tags,
+#   header lines, and text modifiers.
+# @description Outputs a visual showcase of named colors, 256-color palette swatches,
+#   truecolor RGB gradient, semantic tags, header lines, and text modifiers.
+EchocCli::private::run_test_showcase() {
+  local term_cols
+  term_cols=$(Echoc::get_cols 150)
+
+  local -a fg_colors=(
+    red lightred green lightgreen
+    yellow darkyellow orange blue
+    lightblue purple magenta lightpurple
+    lightmagenta cyan lightcyan white
+    lightgray lightgrey black darkgray
+    darkgrey
+  )
+
+  # Cell width: 1 leading space + 15-char label + 2 trailing spaces = 18 chars
+  local fg_cell_width=18
+  local fg_cols=$((term_cols / fg_cell_width))
+  ((fg_cols < 1)) && fg_cols=1
+
+  echoc :headerline: "Named Foreground Colors"
+  local i=0 c="" pad=""
+  for c in "${fg_colors[@]}"; do
+    printf -v pad '%-15s' ":${c}:"
+    if [[ "$c" == "black" ]]; then
+      echoc -n :black: :whitebg: " ${pad}" :reset: "  "
+    else
+      echoc -n ":${c}:" " ${pad}" :reset: "  "
+    fi
+    ((++i % fg_cols == 0)) && echo
+  done
+  ((i % fg_cols != 0)) && echo
+  echo
+
+  local -a bg_colors=(
+    redbg greenbg yellowbg bluebg
+    purplebg magentabg cyanbg whitebg
+    blackbg
+  )
+
+  # Cell width: 1 leading space + 15-char label + 2 trailing spaces = 18 chars
+  local bg_cell_width=18
+  local bg_cols=$((term_cols / bg_cell_width))
+  ((bg_cols < 1)) && bg_cols=1
+
+  echoc :headerline: "Named Background Colors"
+  i=0
+  for c in "${bg_colors[@]}"; do
+    printf -v pad '%-15s' ":${c}:"
+    if [[ "$c" == "whitebg" ]]; then
+      echoc -n :black: ":${c}:" " ${pad}" :reset: "  "
+    elif [[ "$c" == "blackbg" ]]; then
+      echoc -n :lightgray: ":${c}:" " ${pad}" :reset: "  "
+    else
+      echoc -n :white: ":${c}:" " ${pad}" :reset: "  "
+    fi
+    ((++i % bg_cols == 0)) && echo
+  done
+  ((i % bg_cols != 0)) && echo
+  echo
+
+  echoc :headerline: "256-Color Palette (:color0: .. :color255:)"
+  # Cell width: 3-char swatch + 1 space + 11-char padded label + 1 trailing space = 16 chars
+  local c256_cell_width=16
+  local c256_cols=$((term_cols / c256_cell_width))
+  ((c256_cols < 1)) && c256_cols=1
+
+  local idx=0 label=""
+  for ((idx = 0; idx < 256; idx++)); do
+    printf -v label '%-11s' ":color${idx}:"
+    echoc -n ":color${idx}bg:" "   " :reset:
+    if ((idx == 0 || (idx >= 232 && idx <= 239))); then
+      echoc -n :whitebg: ":color${idx}:" " ${label} " :reset:
+    else
+      echoc -n ":color${idx}:" " ${label} " :reset:
+    fi
+    (((idx + 1) % c256_cols == 0)) && echo
+  done
+  ((256 % c256_cols != 0)) && echo
+  echo
+
+  echoc :headerline: "Truecolor RGB (:rgb(R,G,B): / :#RRGGBB: / :#RGB:)"
+  local bar_width=$term_cols
+  ((bar_width < 1)) && bar_width=1
+
+  local pattern='/\/\/\/\/\'
+  local bar=""
+  while ((${#bar} < bar_width)); do
+    bar+="$pattern"
+  done
+
+  local r=0 g=0 b=0 ch="" pos=0
+  for ((pos = 0; pos < bar_width; pos++)); do
+    idx=$((pos * 255 / (bar_width > 1 ? bar_width - 1 : 1)))
+    r=$((255 - idx))
+    g=$((idx * 2))
+    ((g > 255)) && g=$((510 - g))
+    b=$idx
+    ch="${bar:pos:1}"
+    echoc -n --skip-reset ":rgb(${r},${g},${b})bg:" ":rgb($((255 - r)),$((255 - g)),$((255 - b))):" "$ch"
+  done
+  echoc ""
+
+  local -a rgb_examples=(
+    ":rgb(255,99,71):|fg|:rgb(255,99,71):"
+    ":rgb(64,224,208):|fg|:rgb(64,224,208):"
+    ":#ff69b4:|fg|:#ff69b4:"
+    ":#f80:|fg|:#f80:"
+    ":rgb(255,99,71)bg:|bg|:rgb(255,99,71)bg:"
+    ":rgb(64,224,208)bg:|bg|:rgb(64,224,208)bg:"
+    ":#ff69b4bg:|bg|:#ff69b4bg:"
+    ":#f80bg:|bg|:#f80bg:"
+  )
+
+  # Cell width: 1 leading space + 18-char padded label + 2 trailing spaces = 21 chars
+  local rgb_cell_width=21
+  local rgb_cols=$((term_cols / rgb_cell_width))
+  ((rgb_cols < 1)) && rgb_cols=1
+
+  i=0
+  local kind=""
+  for entry in "${rgb_examples[@]}"; do
+    IFS='|' read -r tag kind label <<< "$entry"
+    printf -v pad '%-18s' "$label"
+    if [[ "$kind" == "bg" ]]; then
+      echoc -n :black: "$tag" " ${pad}" :reset: "  "
+    else
+      echoc -n "$tag" " ${pad}" :reset: "  "
+    fi
+    ((++i % rgb_cols == 0)) && echo
+  done
+  ((i % rgb_cols != 0)) && echo
+  echo
+
+  echoc :headerline: "Semantic Aliases & Header Lines"
+  local -a sem_left=(
+    "error|I'm an |:error:| message"
+    "warn|I'm a |:warn:| message (or :warning:)"
+    "info|I'm an |:info:| message (or :information:)"
+    "debug|I'm a |:debug:| message"
+  )
+  local -a sem_right=(
+    "header|I'm a |:header:| (or :heading:)"
+    "subheader|I'm a |:subheader:| (or :subheading:)"
+  )
+
+  local sem_col_width=44
+  local row=0
+  if ((term_cols >= sem_col_width * 2)); then
+    local sem_rows=${#sem_left[@]}
+    ((${#sem_right[@]} > sem_rows)) && sem_rows=${#sem_right[@]}
+    for ((row = 0; row < sem_rows; row++)); do
+      print_showcase_cell "${sem_left[$row]:-}" "$sem_col_width"
+      print_showcase_cell "${sem_right[$row]:-}" 0
+      echo
+    done
+  else
+    local entry=""
+    for entry in "${sem_left[@]}" "${sem_right[@]}"; do
+      print_showcase_cell "$entry" 0
+      echo
+    done
+  fi
+
+  echoc :headerline: "I'm a :headerline: (or :headingline:)"
+  echoc :headerline: ""
+  echo
+
+  echoc :headerline: "Text Modifiers & Underline Styles"
+  local -a mod_col1=(
+    "bold|I'm |:bold:| (or :bright:)"
+    "dim|I'm |:dim:| (or :faint:, :dark:)"
+    "italic|I'm |:italic:|"
+    "blinking|I'm |:blinking:|"
+    "inverse|I'm |:inverse:| (or :reverse:)"
+    "strikethrough|I'm |:strikethrough:|"
+  )
+  local -a mod_col2=(
+    "underline|I'm |:underline:|"
+    "doubleunderline|I'm |:doubleunderline:|"
+    "curlyunderline|I'm |:curlyunderline:|"
+    "dottedunderline|I'm |:dottedunderline:|"
+    "dashedunderline|I'm |:dashedunderline:|"
+  )
+  local -a mod_col3=(
+    "underline:redunderline|I'm |:underline: :redunderline:|"
+    "doubleunderline:greenunderline|I'm |:doubleunderline: :greenunderline:|"
+    "curlyunderline:yellowunderline|I'm |:curlyunderline: :yellowunderline:|"
+    "dottedunderline:cyanunderline|I'm |:dottedunderline: :cyanunderline:|"
+  )
+
+  local mod_col_width=38
+  if ((term_cols >= mod_col_width * 3)); then
+    local max_rows=${#mod_col1[@]}
+    ((${#mod_col2[@]} > max_rows)) && max_rows=${#mod_col2[@]}
+    ((${#mod_col3[@]} > max_rows)) && max_rows=${#mod_col3[@]}
+
+    for ((row = 0; row < max_rows; row++)); do
+      print_showcase_cell "${mod_col1[$row]:-}" "$mod_col_width"
+      print_showcase_cell "${mod_col2[$row]:-}" "$mod_col_width"
+      print_showcase_cell "${mod_col3[$row]:-}" 0
+      echo
+    done
+  elif ((term_cols >= mod_col_width * 2)); then
+    local -a mod_combined=("${mod_col2[@]}" "${mod_col3[@]}")
+    local max_rows=${#mod_col1[@]}
+    ((${#mod_combined[@]} > max_rows)) && max_rows=${#mod_combined[@]}
+
+    for ((row = 0; row < max_rows; row++)); do
+      print_showcase_cell "${mod_col1[$row]:-}" "$mod_col_width"
+      print_showcase_cell "${mod_combined[$row]:-}" 0
+      echo
+    done
+  else
+    local entry=""
+    for entry in "${mod_col1[@]}" "${mod_col2[@]}" "${mod_col3[@]}"; do
+      print_showcase_cell "$entry" 0
+      echo
+    done
+  fi
+}
+
+# Guarantee `echoc` resolves to the sourced shell function and never invokes this script recursively
+if [[ "$(type -t echoc)" != "function" ]]; then
+  echo "Error: echoc function is not loaded." >&2
+  exit 1
+fi
+
+NORM_ARGS=()
+FORWARD_ARGS=()
+RUN_TEST=0
+
+Arguments::normalize NORM_ARGS "$@"
+set -- ${NORM_ARGS[@]+"${NORM_ARGS[@]}"}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -h | --help)
+      EchocCli::private::usage
+      exit 0
+      ;;
+    --test)
+      RUN_TEST=1
+      shift
+      ;;
+    -n | --skip-newline | --skip-reset)
+      FORWARD_ARGS+=("$1")
+      shift
+      ;;
+    --)
+      shift
+      FORWARD_ARGS+=("--" "$@")
+      break
+      ;;
+    -*)
+      echo "Unknown option: $1" >&2
+      exit "$E_ARGS_USAGE"
+      ;;
+    *)
+      FORWARD_ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
+
+if ((RUN_TEST)); then
+  EchocCli::private::run_test_showcase
+  exit 0
+fi
+
+echoc ${FORWARD_ARGS[@]+"${FORWARD_ARGS[@]}"}

@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# @file git-orphan
+# @brief Lists or deletes local Git branches whose upstream remote tracking branch is gone.
+# @description
+#   Fetches with `--prune` (unless `--no-fetch` is passed) and inspects local branches
+#   whose upstream tracking branch has been deleted on the remote (`[gone]`).
+#   In `ls` / `list` mode (default), displays orphaned branches; in `rm` / `prune` mode,
+#   deletes them with `git branch --delete` (or `git branch --delete --force` when `-f` / `--force` is given).
+#
+# @arg $1 string Subcommand: `ls` | `list` (default) or `rm` | `prune`.
+#
+# @option -f | --force Force-delete branches using `git branch --delete --force` (`rm` / `prune` mode).
+# @option --no-fetch Skip running `git fetch --prune` before checking branch status.
+# @option -h | --help Display usage help and exit.
+#
+# @example
+#   git orphan
+#   git orphan ls --no-fetch
+#   git orphan prune
+#   git orphan prune --force
+
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/DefaultScriptInit.sh"
+
+usage() {
+  cat << EOF
+Usage: git orphan [ls|list] [--no-fetch]
+       git orphan <rm|prune> [-f|--force] [--no-fetch]
+
+Commands:
+  ls, list              List local branches whose upstream branch is gone (default)
+  rm, prune             Delete local branches whose upstream branch is gone
+
+Options:
+  -f, --force           Force delete branches using 'git branch --delete --force' (for squash-merged branches)
+      --no-fetch        Skip running 'git fetch --prune' first
+  -h, --help            Display this help message and exit
+EOF
+}
+
+subcmd="ls"
+if [[ $# -gt 0 ]]; then
+  case "$1" in
+    ls | list)
+      subcmd="ls"
+      shift
+      ;;
+    rm | prune)
+      subcmd="rm"
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+  esac
+fi
+
+FORCE=0
+NO_FETCH=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -f | --force)
+      if [[ "$subcmd" != "rm" ]]; then
+        echoc :error: "Error: $1 is only valid with 'git orphan rm' or 'git orphan prune'."
+        exit 1
+      fi
+      FORCE=1
+      shift
+      ;;
+    --no-fetch)
+      NO_FETCH=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echoc :error: "Error: Unknown option '$1'"
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+if ! git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
+  echoc :error: "Error: Not inside a Git working tree."
+  exit 1
+fi
+
+if ((!NO_FETCH)); then
+  if [[ -n "$(git remote)" ]]; then
+    git fetch --prune
+  else
+    echoc :warning: "No remote configured; skipping fetch."
+  fi
+fi
+
+# Collect orphaned branches: status_marker|branch_name|sha|upstream|subject
+orphans=()
+while IFS= read -r line; do
+  [[ -n "$line" ]] && orphans+=("$line")
+done < <(git branch --verbose --verbose | awk '
+  /: gone\]/ {
+    marker = substr($0, 1, 1)
+    rest = substr($0, 3)
+    branch = $1
+    if (marker == "*" || marker == "+") {
+      branch = $2
+      sha = $3
+    } else {
+      sha = $2
+    }
+    upstream = ""
+    if (match(rest, /\[[^:\]]+: gone\]/)) {
+      upstream = substr(rest, RSTART + 1, RLENGTH - 8)
+    }
+    subj = rest
+    sub(/^[^]]+\] /, "", subj)
+    printf "%s\t%s\t%s\t%s\t%s\n", marker, branch, sha, upstream, subj
+  }
+')
+
+if [[ ${#orphans[@]} -eq 0 ]]; then
+  echo "No orphaned local branches found."
+  exit 0
+fi
+
+if [[ "$subcmd" == "ls" ]]; then
+  {
+    printf "STATE\tBRANCH\tSHA\tUPSTREAM\tSUBJECT\n"
+    for entry in "${orphans[@]}"; do
+      IFS=$'\t' read -r marker branch sha upstream subj <<< "$entry"
+      state="gone"
+      [[ "$marker" == "*" ]] && state="gone (checked out)"
+      [[ "$marker" == "+" ]] && state="gone (worktree)"
+      printf "%s\t%s\t%s\t%s\t%s\n" "$state" "$branch" "$sha" "$upstream" "$subj"
+    done
+  } | column -t -s $'\t'
+  exit 0
+fi
+
+# Subcommand: rm / prune
+delete_args=(--delete)
+((FORCE)) && delete_args+=(--force)
+
+for entry in "${orphans[@]}"; do
+  IFS=$'\t' read -r marker branch sha upstream subj <<< "$entry"
+  if [[ "$marker" == "*" || "$marker" == "+" ]]; then
+    echoc :warning: "Skipping '$branch' (currently checked out)"
+    continue
+  fi
+
+  if ! git branch "${delete_args[@]}" "$branch"; then
+    echoc :warning: "Hint: Use 'git orphan $subcmd --force' to delete '$branch' if it was squash-merged."
+  fi
+done

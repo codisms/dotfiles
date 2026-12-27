@@ -1,0 +1,964 @@
+#!/usr/bin/env bash
+# @file git-history
+# @brief Inspects Git repository object sizes and permanently purges matching paths from history.
+# @description
+#   Provides `git history ls` (or `list`, also the default subcommand) to scan all
+#   reachable blob objects across repository history (packed and loose), summarizing
+#   largest files or directories by depth, filtering deleted objects, or showing
+#   the full rename-aware revision history of a single file.
+#   Provides `git history rm` (or `purge`) to permanently rewrite Git history using
+#   `git-filter-repo`, creating a full `git bundle` backup by default and reporting
+#   reclaimed space.
+#
+# @arg $1 string Subcommand: `ls` | `list` (default) or `rm` | `purge`.
+# @arg $@ string Subcommand options and target path(s) or glob pattern(s).
+#
+# @option -n <count> Number of top entries to display; 0 shows everything (`ls` mode; default: 10, or 0 with --output).
+# @option -d | --depth <level> Group entries by directory up to <level> deep (`ls` mode).
+# @option -s | --sort <col> Sort by column: packed (default, desc), size (desc), or file (asc) (`ls` mode).
+# @option -t | --tree Show visual percentage bars of total matched size (`ls` mode).
+# @option --deleted-only Only show items that no longer exist on HEAD (`ls` mode).
+# @option --output <fmt> Output raw data as csv, tsv, or text (bytes without commas/units; `ls` mode).
+# @option --no-others Omit the "others" summary row at the bottom (`ls` mode).
+# @option -f | --follow Follow and include other paths sharing identical blobs (`rm` mode).
+# @option -y | --yes Skip interactive "YES" confirmation prompt before rewriting history (`rm` mode).
+# @option --no-backup Skip creating a `git bundle` backup before rewriting history (`rm` mode).
+# @option -w | --no-truncate Do not truncate paths or commit subjects to terminal width.
+# @option --color[=when] Control ANSI color output (`always`, `auto`, `never`; default `auto`).
+# @option --no-color Disable ANSI color output.
+# @option -h | --help Display usage help and exit.
+#
+# @example
+#   git history
+#   git history ls -d 2 -s size -t
+#   git history ls --deleted-only
+#   git history ls app/public/scripts/vendor.js
+#   git history rm --follow app/public/scripts/vendor.js
+#
+# @exitcode 0 Success.
+# @exitcode 1 Invalid arguments, missing dependencies, path not found, dirty worktree, or user aborted.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/DefaultScriptInit.sh"
+
+AWK_DIR="$(dirname "${BASH_SOURCE[0]}")/../lib/awk"
+export AWKPATH="${AWK_DIR}${AWKPATH:+:${AWKPATH}}"
+
+# @description Invokes `awk` resolving relative `-f` script names against `$AWK_DIR`
+#   for portability across GNU `gawk` and macOS BSD `awk`.
+#
+# @arg $@ any Arguments forwarded to `awk`.
+# @exitcode int Exit status of `awk`.
+run_awk() {
+  local -a awk_args=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -f)
+        if [[ "$2" != /* && "$2" != "-" && -f "$AWK_DIR/$2" ]]; then
+          awk_args+=("-f" "$AWK_DIR/$2")
+        else
+          awk_args+=("-f" "$2")
+        fi
+        shift 2
+        ;;
+      *)
+        awk_args+=("$1")
+        shift
+        ;;
+    esac
+  done
+  awk "${awk_args[@]}"
+}
+
+# @description Prints top-level or subcommand-specific CLI usage instructions.
+# @arg $1 string Optional subcommand (`ls` or `rm`).
+# @stdout Formatted help message.
+usage() {
+  local sub="${1:-}"
+  case "$sub" in
+    ls)
+      cat << EOF
+Usage: git history ls [options] [path]
+       git history list [options] [path]
+
+Arguments:
+  path                  Target file (shows revision history) or directory (default: current directory)
+
+Options:
+  -n <count>            Number of top entries to display; 0 shows everything (default: 10, or 0 with --output)
+  -d, --depth <level>   Group by directory depth (default unlimited)
+  -s, --sort <col>      Sort by: packed (default, desc), size (desc), or file (asc)
+  -t, --tree            Display visual percentage bars next to sizes
+      --deleted-only    Only show items that no longer exist on HEAD
+  -w, --no-truncate     Do not truncate long paths or commit subjects
+      --output <fmt>    Raw machine-readable output: csv, tsv, or text (bytes, no color/borders/totals)
+      --no-others       Omit the "others" summary row
+      --color[=WHEN]    Colorize output: always, auto, or never (default: auto)
+      --no-color        Disable ANSI color output
+  -h, --help            Display this help message and exit
+EOF
+      ;;
+    rm)
+      cat << EOF
+Usage: git history rm [options] <pattern>...
+       git history purge [options] <pattern>...
+
+Permanently purges matching paths from Git history. Any matched files currently
+present in the working tree are preserved in place as untracked files.
+
+Arguments:
+  <pattern>...          One or more file paths, directory prefixes (e.g., app/), or globs
+
+Options:
+  -f, --follow          Follow and include other paths sharing identical blobs (e.g., renames/copies)
+  -y, --yes             Skip confirmation prompt before rewriting history
+      --no-backup       Do not create a git bundle backup before rewriting history
+  -w, --no-truncate     Do not truncate long commit subjects
+      --color[=WHEN]    Colorize output: always, auto, or never (default: auto)
+      --no-color        Disable ANSI color output
+  -h, --help            Display this help message and exit
+EOF
+      ;;
+    show)
+      cat << EOF
+Usage: git history show [options] <path>
+       git history cat [options] <path>
+
+Displays the last committed contents of <path> before it was deleted (or its
+most recent committed version if still active).
+
+Arguments:
+  <path>                Repository or relative path to the file
+
+Options:
+  -c, --commit <rev>    Show the file at a specific commit (from 'git history ls <path>')
+      --raw             Print raw file contents without pager or syntax highlighting
+  -h, --help            Display this help message and exit
+EOF
+      ;;
+    *)
+      cat << EOF
+Usage: git history <command> [options] [args...]
+       git history [ls-options] [path]
+
+Commands:
+  ls, list              Inspect largest files, directories, or single-file revision history (default)
+  rm, purge             Permanently purge matching files, directories, or globs from Git history
+
+Run 'git history <command> --help' for subcommand-specific options.
+
+General Options:
+  -w, --no-truncate     Do not truncate long paths or commit subjects
+      --color[=WHEN]    Colorize output: always, auto, or never (default: auto)
+      --no-color        Disable ANSI color output
+  -h, --help            Display this help message and exit
+EOF
+      ;;
+  esac
+}
+
+subcmd=""
+subcmd_explicit=0
+
+if [[ $# -gt 0 ]]; then
+  case "$1" in
+    ls | list)
+      subcmd="ls"
+      subcmd_explicit=1
+      shift
+      ;;
+    rm | purge)
+      subcmd="rm"
+      subcmd_explicit=1
+      shift
+      ;;
+    show | cat | view)
+      subcmd="show"
+      subcmd_explicit=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      subcmd="ls"
+      ;;
+  esac
+else
+  subcmd="ls"
+fi
+
+limit=10
+limit_set=0
+depth=""
+sort_col="packed"
+tree_mode=0
+deleted_only=0
+no_others=0
+no_truncate=0
+output_fmt="table"
+
+follow_shared=0
+auto_yes=0
+no_backup=0
+target_commit=""
+raw_cat=0
+raw_args=()
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -h | --help)
+      usage "$( ((subcmd_explicit)) && echo "$subcmd")"
+      exit 0
+      ;;
+    -w | --no-truncate)
+      no_truncate=1
+      shift
+      ;;
+    --color)
+      case "${2:-}" in
+        always | on | yes | true | 1)
+          COLOR_MODE="on"
+          shift 2
+          ;;
+        never | off | no | false | 0)
+          COLOR_MODE="off"
+          shift 2
+          ;;
+        auto)
+          COLOR_MODE="auto"
+          shift 2
+          ;;
+        *)
+          COLOR_MODE="on"
+          shift
+          ;;
+      esac
+      ;;
+    --no-color)
+      COLOR_MODE="off"
+      shift
+      ;;
+    -f | --follow)
+      if [[ "$subcmd" != "rm" ]]; then
+        echoc :error: "Error: $1 is only valid with 'git history rm'."
+        exit 1
+      fi
+      follow_shared=1
+      shift
+      ;;
+    -y | --yes)
+      if [[ "$subcmd" != "rm" ]]; then
+        echoc :error: "Error: $1 is only valid with 'git history rm'."
+        exit 1
+      fi
+      auto_yes=1
+      shift
+      ;;
+    --no-backup)
+      if [[ "$subcmd" != "rm" ]]; then
+        echoc :error: "Error: $1 is only valid with 'git history rm'."
+        exit 1
+      fi
+      no_backup=1
+      shift
+      ;;
+    -n)
+      if [[ "$subcmd" != "ls" ]]; then
+        echoc :error: "Error: $1 is only valid with 'git history ls'."
+        exit 1
+      fi
+      if ! Arguments::get_value --quiet --value limit -- "$1" "${2-}" || ! [[ "$limit" =~ ^[0-9]+$ ]]; then
+        echoc :error: "Error: -n requires a non-negative integer (0 = show everything)."
+        exit 1
+      fi
+      limit_set=1
+      shift 2
+      ;;
+    -d | --depth)
+      if [[ "$subcmd" != "ls" ]]; then
+        echoc :error: "Error: $1 is only valid with 'git history ls'."
+        exit 1
+      fi
+      if ! Arguments::get_value --quiet --value depth -- "$1" "${2-}" || ! [[ "$depth" =~ ^[1-9][0-9]*$ ]]; then
+        echoc :error: "Error: $1 requires a positive integer."
+        exit 1
+      fi
+      shift 2
+      ;;
+    -s | --sort)
+      if [[ "$subcmd" != "ls" ]]; then
+        echoc :error: "Error: $1 is only valid with 'git history ls'."
+        exit 1
+      fi
+      raw_sort=""
+      if ! Arguments::get_value --quiet --value raw_sort -- "$1" "${2-}"; then
+        echoc :error: "Error: $1 requires a column name (file, size, or packed)."
+        exit 1
+      fi
+      case "${raw_sort,,}" in
+        file | path | name) sort_col="file" ;;
+        size) sort_col="size" ;;
+        packed) sort_col="packed" ;;
+        *)
+          echoc :error: "Error: Invalid sort column '$raw_sort' (expected file, size, or packed)."
+          exit 1
+          ;;
+      esac
+      unset raw_sort
+      shift 2
+      ;;
+    -t | --tree)
+      if [[ "$subcmd" != "ls" ]]; then
+        echoc :error: "Error: $1 is only valid with 'git history ls'."
+        exit 1
+      fi
+      tree_mode=1
+      shift
+      ;;
+    --deleted-only)
+      if [[ "$subcmd" != "ls" ]]; then
+        echoc :error: "Error: $1 is only valid with 'git history ls'."
+        exit 1
+      fi
+      deleted_only=1
+      shift
+      ;;
+    --output)
+      if [[ "$subcmd" != "ls" ]]; then
+        echoc :error: "Error: $1 is only valid with 'git history ls'."
+        exit 1
+      fi
+      raw_fmt=""
+      if ! Arguments::get_value --quiet --value raw_fmt -- "$1" "${2-}"; then
+        echoc :error: "Error: --output requires a format (csv, tsv, or text)."
+        exit 1
+      fi
+      case "${raw_fmt,,}" in
+        csv) output_fmt="csv" ;;
+        tsv | text) output_fmt="tsv" ;;
+        *)
+          echoc :error: "Error: Invalid --output format '$raw_fmt' (expected csv, tsv, or text)."
+          exit 1
+          ;;
+      esac
+      unset raw_fmt
+      shift 2
+      ;;
+    --no-others)
+      if [[ "$subcmd" != "ls" ]]; then
+        echoc :error: "Error: $1 is only valid with 'git history ls'."
+        exit 1
+      fi
+      no_others=1
+      shift
+      ;;
+    -c | --commit)
+      if [[ "$subcmd" != "show" ]]; then
+        echoc :error: "Error: $1 is only valid with 'git history show'."
+        exit 1
+      fi
+      if ! Arguments::get_value --quiet --value target_commit -- "$1" "${2-}"; then
+        echoc :error: "Error: $1 requires a commit SHA or revision."
+        exit 1
+      fi
+      shift 2
+      ;;
+    --raw)
+      if [[ "$subcmd" != "show" ]]; then
+        echoc :error: "Error: $1 is only valid with 'git history show'."
+        exit 1
+      fi
+      raw_cat=1
+      shift
+      ;;
+    --)
+      shift
+      while [[ $# -gt 0 ]]; do
+        raw_args+=("$1")
+        shift
+      done
+      ;;
+    -*)
+      echoc :error: "Error: Invalid option $1"
+      usage "$subcmd" >&2
+      exit 1
+      ;;
+    *)
+      raw_args+=("$1")
+      shift
+      ;;
+  esac
+done
+
+use_color=0
+if Echoc::private::colors_enabled 1; then
+  use_color=1
+fi
+
+term_cols=0
+if [[ -t 1 && "$no_truncate" -eq 0 ]]; then
+  term_cols=$(Echoc::get_cols 0)
+fi
+
+# @description Formats tab-separated input according to `$output_fmt` (`table`, `csv`, or `tsv`).
+# @arg $1 string Comma-separated 1-based right-aligned column indices (e.g., `"3,4,5"`).
+# @arg $2 int Whether the final row is a summary footer (`1` or `0`, default: `1`).
+# @arg $3 int 1-based column index to truncate (`-1` for last column, `0` for none).
+format_output() {
+  local ralign="${1:-}"
+  local has_footer="${2:-1}"
+  local trunc_col="${3:-0}"
+
+  if [[ "$output_fmt" == "tsv" ]]; then
+    cat
+    return
+  fi
+
+  run_awk -F'\t' \
+    -v mode="$output_fmt" \
+    -v ralign="$ralign" \
+    -v has_footer="$has_footer" \
+    -v trunc_col="$trunc_col" \
+    -v term_cols="$term_cols" \
+    -v use_color="$use_color" \
+    -f git-tools.common.awk \
+    -f git-tools.format.awk
+}
+
+# @description Normalizes a user-supplied path or pattern relative to `$repo_root`,
+#   preserving an optional trailing slash for directory prefixes.
+#
+# @arg $1 string Raw path or pattern supplied by the user.
+# @arg $2 int Whether to preserve a trailing `/` (`1` or `0`, default: `0`).
+# @stdout Repository-relative normalized path, or `__OUTSIDE__` if it escapes `$repo_root`.
+resolve_repo_path() {
+  local raw="${1:-}"
+  local preserve_slash="${2:-0}"
+  local had_trailing_slash=0
+  local combined
+
+  [[ "$preserve_slash" -eq 1 && "$raw" == */ ]] && had_trailing_slash=1
+
+  if [[ -z "$raw" || "$raw" == "." || "$raw" == "./" ]]; then
+    combined="$cwd_prefix"
+  elif [[ "$raw" == /* ]]; then
+    if [[ -n "$repo_root" && "$raw" == "$repo_root"* ]]; then
+      combined="${raw#"$repo_root"}"
+      combined="${combined#/}"
+    else
+      echoc :error: "Error: Path '$raw' is outside the Git repository."
+      exit 1
+    fi
+  else
+    combined="${cwd_prefix}${raw}"
+  fi
+
+  awk -v p="$combined" -v trail="$had_trailing_slash" 'BEGIN {
+    n = split(p, parts, "/")
+    sp = 0
+    for (i = 1; i <= n; i++) {
+      if (parts[i] == "" || parts[i] == ".") continue
+      if (parts[i] == "..") {
+        if (sp > 0) sp--
+        else { print "__OUTSIDE__"; exit }
+      } else {
+        stack[++sp] = parts[i]
+      }
+    }
+    out = ""
+    for (i = 1; i <= sp; i++) out = (i == 1 ? stack[i] : out "/" stack[i])
+    if (out != "" && trail == 1) out = out "/"
+    print out
+  }'
+}
+
+# ==============================================================================
+# SUBCOMMAND: rm / purge
+# ==============================================================================
+if [[ "$subcmd" == "rm" ]]; then
+  if [[ ${#raw_args[@]} -eq 0 ]]; then
+    echoc :error: "Error: Must supply at least one file path, directory, or glob pattern."
+    usage "rm" >&2
+    exit 1
+  fi
+
+  if ! git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
+    echoc :error: "Error: Not inside a Git working tree."
+    exit 1
+  fi
+
+  if ! command -v git-filter-repo > /dev/null 2>&1; then
+    echoc :error: "Error: 'git-filter-repo' is required but not installed (e.g., brew install git-filter-repo)."
+    exit 1
+  fi
+
+  repo_root=$(git rev-parse --show-toplevel)
+  cwd_prefix=$(git rev-parse --show-prefix)
+  git_dir=$(git rev-parse --absolute-git-dir)
+  repo_name=$(basename "$repo_root")
+
+  fmt_k() {
+    run_awk -v bytes="$1" -v raw_mode=0 -f git-tools.common.awk -f - <<< 'BEGIN { print fmt_size(bytes) }'
+  }
+
+  get_objects_dir_bytes() {
+    du -sk "$git_dir/objects" 2> /dev/null | awk '{ print ($1 + 0) * 1024 }'
+  }
+
+  print_header() {
+    echo ""
+    echoc :headerline: "$1"
+  }
+
+  resolved_patterns=()
+  for p in "${raw_args[@]}"; do
+    resolved=$(resolve_repo_path "$p" 1)
+    if [[ "$resolved" == "__OUTSIDE__" || -z "$resolved" ]]; then
+      echoc :error: "Error: Invalid pattern '$p'."
+      exit 1
+    fi
+    resolved_patterns+=("$resolved")
+  done
+
+  tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/git_history_rm.XXXXXX")
+  trap 'rm -rf "$tmp_dir"' EXIT
+
+  printf '%s\n' "${resolved_patterns[@]}" | sort -u > "$tmp_dir/patterns.txt"
+
+  git log --all --root --raw --no-abbrev --format='' \
+    | run_awk -F'\t' -f git-history.sha-paths.awk \
+    | sort -u > "$tmp_dir/sha_paths.txt"
+
+  awk -F'\t' '{ print $1 }' "$tmp_dir/sha_paths.txt" | sort -u \
+    | git cat-file --batch-check='%(objectname)	%(objectsize)	%(objectsize:disk)' > "$tmp_dir/sha_sizes.txt"
+
+  run_awk -F'\t' -v follow="$follow_shared" -f git-history.analyze.awk \
+    "$tmp_dir/patterns.txt" "$tmp_dir/sha_sizes.txt" "$tmp_dir/sha_paths.txt" > "$tmp_dir/analysis.txt"
+
+  summary_line=$(awk -F'\t' '$1 == "SUMMARY" { print $0 }' "$tmp_dir/analysis.txt")
+  reclaim_blobs=$(echo "$summary_line" | awk -F'\t' '{ print $2 }')
+  est_saved_bytes=$(echo "$summary_line" | awk -F'\t' '{ print $3 }')
+  shared_blobs=$(echo "$summary_line" | awk -F'\t' '{ print $4 }')
+  shared_bytes=$(echo "$summary_line" | awk -F'\t' '{ print $5 }')
+  total_matched_blobs=$((reclaim_blobs + shared_blobs))
+
+  if [[ "${total_matched_blobs:-0}" -eq 0 ]]; then
+    echoc :error: "No matching objects found in Git history for:"
+    printf '  - %s\n' "${resolved_patterns[@]}" >&2
+    exit 1
+  fi
+
+  awk -F'\t' '$1 == "PURGE" { print $5 }' "$tmp_dir/analysis.txt" | sort > "$tmp_dir/purge_paths.txt"
+  awk -F'\t' '$1 == "OTHER" { print $5 }' "$tmp_dir/analysis.txt" | sort > "$tmp_dir/other_paths.txt"
+
+  purge_paths=()
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && purge_paths+=("$line")
+  done < "$tmp_dir/purge_paths.txt"
+
+  other_paths=()
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && other_paths+=("$line")
+  done < "$tmp_dir/other_paths.txt"
+
+  collect_commit_events() {
+    local paths_file="$1"
+    local out_file="$2"
+
+    local path_list=()
+    while IFS= read -r p; do
+      [[ -n "$p" ]] && path_list+=("$p")
+    done < "$paths_file"
+
+    if [[ ${#path_list[@]} -eq 0 ]]; then
+      : > "$out_file"
+      return
+    fi
+
+    git log --all --root --find-renames --find-copies --date=short --raw --no-abbrev --format='COMMIT%x09%H%x09%ad%x09%s' -- "${path_list[@]}" \
+      | run_awk -F'\t' -v wanted_file="$paths_file" -f git-tools.events.awk > "$out_file"
+  }
+
+  render_commit_table() {
+    local events_file="$1"
+    local max_rows="${2:-0}"
+
+    local total_rows
+    total_rows=$(wc -l < "$events_file" | tr -d ' ')
+    [[ "$total_rows" -eq 0 ]] && return
+
+    run_awk -F'\t' \
+      -v max_rows="$max_rows" \
+      -v use_color="$use_color" \
+      -v raw_mode=0 \
+      -f git-tools.common.awk \
+      -f git-history.report.awk \
+      "$tmp_dir/sha_sizes.txt" "$events_file" \
+      | format_output "4,5" 0 -1
+
+    if [[ "$max_rows" -gt 0 && "$total_rows" -gt "$max_rows" ]]; then
+      echoc :darkgray: "... ($((total_rows - max_rows)) more file events)"
+    fi
+  }
+
+  collect_commit_events "$tmp_dir/purge_paths.txt" "$tmp_dir/commit_events.txt"
+  collect_commit_events "$tmp_dir/other_paths.txt" "$tmp_dir/other_events.txt"
+
+  commit_count=$(awk -F'\t' '{ print $2 }' "$tmp_dir/commit_events.txt" | sort -u | wc -l | tr -d ' ')
+  other_commit_count=$(awk -F'\t' '{ print $2 }' "$tmp_dir/other_events.txt" | sort -u | wc -l | tr -d ' ')
+
+  before_bytes=$(get_objects_dir_bytes)
+  origin_url=$(git remote get-url origin 2> /dev/null || echo "<origin-url>")
+  timestamp=$(date +%Y%m%d_%H%M%S)
+  backup_file="/tmp/${repo_name}_backup_${timestamp}.bundle"
+
+  current_branch=$(git symbolic-ref --short HEAD 2> /dev/null || echo "")
+
+  print_next_steps() {
+    print_header "Backup, Revert & Remote Push Instructions"
+    if [[ "$no_backup" -eq 0 ]]; then
+      echoc "Backup created at                : " :lightcyan: :bold: "$backup_file"
+      echo "To revert/restore from backup    :"
+      echoc :darkgray: "  git checkout --detach"
+      echoc :darkgray: "  git fetch \"$backup_file\" 'refs/*:refs/*' --force"
+      if [[ -n "$current_branch" ]]; then
+        echoc :darkgray: "  git checkout \"$current_branch\""
+        echoc :yellow: "  # Note:" :darkgray: " 'git checkout' may warn about leaving detached commits behind—those are"
+        echoc :darkgray: "  # the rewritten filter-repo commits being discarded and can be safely ignored."
+      else
+        echoc :darkgray: "  git reset --hard"
+      fi
+      echoc :darkgray: "  git remote add origin \"$origin_url\""
+      if [[ -n "$current_branch" ]]; then
+        echoc :darkgray: "  git fetch origin"
+        echoc :darkgray: "  git branch --set-upstream-to=\"origin/$current_branch\" \"$current_branch\""
+      fi
+    else
+      echoc "Backup                           : " :yellow: "Disabled (--no-backup)"
+    fi
+    echo ""
+    echoc :yellow: "Note:" :reset: " git-filter-repo removes 'origin' as a safety precaution."
+    echo "To re-add origin and force-push rewritten history:"
+    echoc :darkgray: "  git remote add origin \"$origin_url\""
+    echoc :darkgray: "  git push origin --force --all"
+    echoc :darkgray: "  git push origin --force --tags"
+  }
+
+  echoc :headerline: "Paths Selected for Purge (${#purge_paths[@]})"
+  while IFS=$'\t' read -r kind revs disk path; do
+    if [[ "$kind" == "followed" ]]; then
+      echoc "  - " :white: "$path" :darkgray: " ($revs revs, " :cyan: "$(fmt_k "$disk") packed" :darkgray: ") " :lightpurple: "[followed rename/copy]"
+    else
+      echoc "  - " :white: "$path" :darkgray: " ($revs revs, " :cyan: "$(fmt_k "$disk") packed" :darkgray: ")"
+    fi
+  done < <(awk -F'\t' '$1 == "PURGE" { printf "%s\t%s\t%s\t%s\n", $2, $3, $4, $5 }' "$tmp_dir/analysis.txt" | sort -t $'\t' -k4,4)
+
+  print_header "Commits for Selected Paths ($commit_count)"
+  render_commit_table "$tmp_dir/commit_events.txt" 20
+
+  if [[ "$follow_shared" -eq 0 && ${#other_paths[@]} -gt 0 ]]; then
+    print_header "Subsequent Commits After Rename/Copy ($other_commit_count)"
+    echoc :yellow: "Notice: Matched file(s) were renamed/copied to ${#other_paths[@]} subsequent path(s) sharing ${shared_blobs} blob(s) ($(fmt_k "$shared_bytes") packed):"
+    while IFS=$'\t' read -r revs disk path; do
+      echoc "  - " :lightpurple: "$path" :darkgray: " ($revs revs, " :cyan: "$(fmt_k "$disk") packed" :darkgray: ")"
+    done < <(awk -F'\t' '$1 == "OTHER" { printf "%s\t%s\t%s\n", $3, $4, $5 }' "$tmp_dir/analysis.txt" | sort -t $'\t' -k3,3)
+    echoc :yellow: "Without --follow (-f), only the path(s) above will be purged; those subsequent files and their shared blobs will remain in history."
+    echoc :yellow: "Re-run with --follow (-f) if you also want to remove the subsequent renamed/copied file(s)."
+
+    echo ""
+    render_commit_table "$tmp_dir/other_events.txt" 20
+  fi
+
+  echoc :headerline:
+  echoc "Current .git/objects size : " :white: "$(fmt_k "$before_bytes")"
+  echoc "Estimated pack savings    : " :lightgreen: "$(fmt_k "$est_saved_bytes")" :reset: " (${reclaim_blobs} reclaimable blobs)"
+  if [[ "$follow_shared" -eq 0 && "$shared_blobs" -gt 0 ]]; then
+    echoc "Retained in renamed paths : " :yellow: "$(fmt_k "$shared_bytes")" :reset: " (${shared_blobs} shared blobs; pass " :bold: "--follow" :reset: " to purge)"
+  fi
+
+  active_paths=()
+  for p in "${purge_paths[@]}"; do
+    if [[ -e "$repo_root/$p" || -L "$repo_root/$p" ]]; then
+      active_paths+=("$p")
+    fi
+  done
+
+  if [[ ${#active_paths[@]} -gt 0 ]]; then
+    echoc "Retained as untracked     : " :lightcyan: "${#active_paths[@]} active file(s)" :reset: " (will remain in working tree)"
+    for p in "${active_paths[@]}"; do
+      echoc "  - " :lightcyan: "$p"
+    done
+  fi
+
+  if [[ -n "$(git status --porcelain)" ]]; then
+    echo ""
+    echoc :error: "Error:" :reset: " Working tree has uncommitted changes. Commit or stash them before running."
+    exit 1
+  fi
+
+  if [[ "$auto_yes" -eq 0 ]]; then
+    echo ""
+    echoc :error: "WARNING: This will permanently rewrite Git history for ${#purge_paths[@]} path(s)."
+    read -r -p "Type YES (all caps) to continue: " reply
+    if [[ "$reply" != "YES" ]]; then
+      echo "Aborted."
+      exit 1
+    fi
+  fi
+
+  if [[ "$no_backup" -eq 0 ]]; then
+    echo ""
+    echo "Creating full repository backup bundle..."
+    git bundle create "$backup_file" --all
+  fi
+
+  if [[ ${#active_paths[@]} -gt 0 ]]; then
+    mkdir -p "$tmp_dir/preserved"
+    for p in "${active_paths[@]}"; do
+      mkdir -p "$tmp_dir/preserved/$(dirname "$p")"
+      cp -Rp "$repo_root/$p" "$tmp_dir/preserved/$p"
+    done
+  fi
+
+  cd "$repo_root"
+  git filter-repo --force --invert-paths --paths-from-file "$tmp_dir/purge_paths.txt"
+
+  git reflog expire --expire=now --all
+  git gc --prune=now --aggressive
+
+  if [[ ${#active_paths[@]} -gt 0 ]]; then
+    for p in "${active_paths[@]}"; do
+      mkdir -p "$repo_root/$(dirname "$p")"
+      cp -Rp "$tmp_dir/preserved/$p" "$repo_root/$p"
+    done
+  fi
+
+  after_bytes=$(get_objects_dir_bytes)
+  actual_saved=$((before_bytes - after_bytes))
+
+  print_header "Space Savings"
+  echoc "Before : " :white: "$(fmt_k "$before_bytes")"
+  echoc "After  : " :white: "$(fmt_k "$after_bytes")"
+  echoc "Saved  : " :lightgreen: "$(fmt_k "$actual_saved")" :reset: " (estimated $(fmt_k "$est_saved_bytes"))"
+
+  print_next_steps
+  exit 0
+fi
+
+# ==============================================================================
+# SUBCOMMAND: show / cat / view
+# ==============================================================================
+if [[ "$subcmd" == "show" ]]; then
+  if [[ ${#raw_args[@]} -ne 1 ]]; then
+    echoc :error: "Error: Must specify exactly one file path."
+    usage "show" >&2
+    exit 1
+  fi
+
+  if ! git rev-parse --is-inside-work-tree > /dev/null 2>&1 && ! git rev-parse --git-dir > /dev/null 2>&1; then
+    echoc :error: "Error: Not inside a Git repository."
+    exit 1
+  fi
+
+  repo_root=$(git rev-parse --show-toplevel 2> /dev/null || true)
+  cwd_prefix=$(git rev-parse --show-prefix 2> /dev/null || true)
+
+  path_filter=$(resolve_repo_path "${raw_args[0]}" 0)
+  if [[ "$path_filter" == "__OUTSIDE__" || -z "$path_filter" ]]; then
+    echoc :error: "Error: Invalid file path '${raw_args[0]}'."
+    exit 1
+  fi
+
+  rev_range="--all"
+  [[ -n "$target_commit" ]] && rev_range="$target_commit"
+
+  # Find the most recent non-deleted blob for path_filter (or its pre-deletion blob on 'D')
+  # Find the most recent non-deleted blob for path_filter (or its pre-deletion blob on 'D')
+  match_info=$(
+    git log "$rev_range" -n 1 --root --follow --date=short --raw --no-abbrev \
+      --format='COMMIT%x09%H%x09%ad%x09%s' -- "$path_filter" \
+      | awk -F'\t' '
+        $1 == "COMMIT" {
+          commit = $2; date = $3; subj = $4
+          next
+        }
+        /^:/ && !found {
+          split($1, meta, " ")
+          old_sha = meta[3]
+          new_sha = meta[4]
+          status = substr(meta[5], 1, 1)
+          file_path = (NF >= 3) ? $3 : $2
+
+          if (status == "D") {
+            printf "%s\t%s\t%s\t%s\t%s\tdeleted\n", old_sha, commit, date, file_path, subj
+            found = 1
+          } else if (new_sha !~ /^0+$/) {
+            printf "%s\t%s\t%s\t%s\t%s\texisting\n", new_sha, commit, date, file_path, subj
+            found = 1
+          }
+        }
+      '
+  )
+
+  if [[ -z "$match_info" ]]; then
+    echoc :error: "Error: No committed version found in history for '$path_filter'."
+    exit 1
+  fi
+
+  IFS=$'\t' read -r blob_sha found_commit found_date found_path found_subj found_state <<< "$match_info"
+
+  if [[ "$found_state" == "deleted" ]]; then
+    echoc :darkgray: "# Showing last version of '${found_path}' before deletion in ${found_commit:0:7} (${found_date}: ${found_subj})" >&2
+  else
+    echoc :darkgray: "# Showing '${found_path}' at ${found_commit:0:7} (${found_date}: ${found_subj})" >&2
+  fi
+
+  if [[ "$raw_cat" -eq 0 && -t 1 ]] && command -v bat > /dev/null 2>&1; then
+    git cat-file blob "$blob_sha" | bat --file-name "$found_path"
+  else
+    git cat-file blob "$blob_sha"
+  fi
+  exit 0
+fi
+
+# ==============================================================================
+# SUBCOMMAND: ls / list (Default)
+# ==============================================================================
+if [[ ${#raw_args[@]} -gt 1 ]]; then
+  echoc :error: "Error: Multiple path arguments provided (${raw_args[*]})."
+  usage "ls" >&2
+  exit 1
+fi
+target_arg="${raw_args[0]:-}"
+
+raw_mode=0
+if [[ "$output_fmt" != "table" ]]; then
+  raw_mode=1
+  COLOR_MODE="off"
+  use_color=0
+  tree_mode=0
+  no_truncate=1
+  no_others=1
+  if [[ "$limit_set" -eq 0 ]]; then
+    limit=0
+  fi
+fi
+
+if ! git rev-parse --is-inside-work-tree > /dev/null 2>&1 && ! git rev-parse --git-dir > /dev/null 2>&1; then
+  echoc :error: "Error: Not inside a Git repository."
+  exit 1
+fi
+
+repo_root=$(git rev-parse --show-toplevel 2> /dev/null || true)
+cwd_prefix=$(git rev-parse --show-prefix 2> /dev/null || true)
+
+path_filter=$(resolve_repo_path "$target_arg" 0)
+if [[ "$path_filter" == "__OUTSIDE__" ]]; then
+  echoc :error: "Error: Resolved path escapes the Git repository root."
+  exit 1
+fi
+
+target_kind="dir"
+if [[ -n "$path_filter" ]]; then
+  if [[ "$target_arg" == */ ]]; then
+    target_kind="dir"
+  elif [[ -n "$repo_root" && -f "$repo_root/$path_filter" ]]; then
+    target_kind="file"
+  elif [[ -n "$repo_root" && -d "$repo_root/$path_filter" ]]; then
+    target_kind="dir"
+  else
+    head_type=$(git cat-file -t "HEAD:$path_filter" 2> /dev/null || true)
+    if [[ "$head_type" == "blob" ]]; then
+      target_kind="file"
+    elif [[ "$head_type" == "tree" ]]; then
+      target_kind="dir"
+    else
+      target_kind=$(git rev-list --all --objects | awk -v p="$path_filter" '
+        {
+          path = $0
+          sub(/^[^ ]+ ?/, "", path)
+          if (path == p) has_exact = 1
+          else if (index(path, p "/") == 1) has_child = 1
+        }
+        END {
+          if (has_child) print "dir"
+          else if (has_exact) print "file"
+          else print "missing"
+        }
+      ')
+    fi
+  fi
+fi
+
+if [[ "$target_kind" == "missing" ]]; then
+  echoc :error: "Error: Path '$path_filter' not found in Git history or working tree."
+  exit 1
+fi
+
+revisions_mode=0
+if [[ "$target_kind" == "file" ]]; then
+  revisions_mode=1
+  deleted_only=0
+fi
+
+if [[ "$revisions_mode" -eq 1 ]]; then
+  rev_limit=0
+  if [[ "$limit_set" -eq 1 ]]; then
+    rev_limit="$limit"
+  fi
+
+  tmp_revs=$(mktemp "${TMPDIR:-/tmp}/git_history_revs.XXXXXX")
+  trap 'rm -f "$tmp_revs"' EXIT
+
+  git log --all --root --find-renames --find-copies --date=short --raw --no-abbrev --format='COMMIT%x09%H%x09%ad%x09%s' \
+    | run_awk -F'\t' -v target="$path_filter" -f git-tools.events.awk > "$tmp_revs"
+
+  if [[ ! -s "$tmp_revs" ]]; then
+    echoc :error: "Error: No file revisions found for '$path_filter'."
+    exit 1
+  fi
+
+  {
+    awk -F'\t' '{ print "M\t" $0 }' "$tmp_revs"
+    awk -F'\t' '$8 == 0 { print $1 }' "$tmp_revs" | sort -u | git cat-file --batch-check='S	%(objectname)	%(objectsize)	%(objectsize:disk)'
+  } | run_awk -F'\t' \
+    -v limit="$rev_limit" \
+    -v tree_mode="$tree_mode" \
+    -v sort_col="$sort_col" \
+    -v target="$path_filter" \
+    -v use_color="$use_color" \
+    -v raw_mode="$raw_mode" \
+    -f git-tools.common.awk \
+    -f git-history.revs-report.awk | format_output "4,5" 1 -1
+  exit 0
+fi
+
+case "$sort_col" in
+  file) sort_args=(-t $'\t' "-k5,5") ;;
+  size) sort_args=(-t $'\t' "-k1,1nr") ;;
+  packed) sort_args=(-t $'\t' "-k2,2nr") ;;
+esac
+
+{
+  if git rev-parse --verify HEAD > /dev/null 2>&1; then
+    git ls-tree -r --name-only HEAD | awk '{ print "H\t" $0 }'
+  fi
+  git rev-list --all --objects | git cat-file --batch-check='%(objecttype) %(objectname) %(objectsize) %(objectsize:disk) %(rest)' | awk '$1 == "blob" { print "O\t" $0 }'
+} | run_awk -F'\t' \
+  -v depth="${depth:-0}" \
+  -v prefix="$path_filter" \
+  -v deleted_only="$deleted_only" \
+  -f git-history.objects-summary.awk \
+  | sort "${sort_args[@]}" \
+  | run_awk -F'\t' \
+    -v limit="$limit" \
+    -v no_others="$no_others" \
+    -v depth="${depth:-0}" \
+    -v tree_mode="$tree_mode" \
+    -v sort_col="$sort_col" \
+    -v use_color="$use_color" \
+    -v raw_mode="$raw_mode" \
+    -f git-tools.common.awk \
+    -f git-history.objects-report.awk \
+  | format_output "3,4,5" 1 1

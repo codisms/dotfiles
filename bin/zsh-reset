@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# @file zsh-reset
+# @brief Resets Zsh bytecode caches, completion dumps, cached eval scripts, and plugins.
+#
+# @option --keep-plugins Only clear caches and compiled bytecode without deleting cloned plugins.
+# @option --reload       Replace the current shell with a fresh login Zsh session (`exec zsh -l`) afterward.
+# @option -h | --help    Display usage help and exit.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/DefaultScriptInit.sh"
+
+usage() {
+  cat << EOF
+Usage: $(basename "$0") [options]
+
+Resets Zsh compiled bytecode (.zwc), completion dump (zcompdump), cached tool
+init scripts (~/.cache/shell), and cloned plugins while preserving Zsh history.
+
+Options:
+      --keep-plugins    Keep cloned plugins in ~/.local/share/zsh/plugins
+      --reload          Immediately replace the current shell via 'exec zsh -l'
+  -h, --help            Display this help message and exit
+EOF
+}
+
+KEEP_PLUGINS=0
+RELOAD=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --keep-plugins)
+      KEEP_PLUGINS=1
+      shift
+      ;;
+    --reload)
+      RELOAD=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echoc :error: "Error: Unknown option '$1'"
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
+cache_home="${XDG_CACHE_HOME:-$HOME/.cache}"
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+
+echo "Removing compiled Zsh bytecode (.zwc)..."
+shopt -s nullglob dotglob
+zwc_files=("$HOME/.zshenv.zwc" "$config_home/zsh/"*.zwc)
+shopt -u nullglob dotglob
+((${#zwc_files[@]} > 0)) && rm -f "${zwc_files[@]}"
+
+if [[ -d "$config_home/profile" ]]; then
+  find -L "$config_home/profile" -maxdepth 4 -name '*.zwc' -delete 2> /dev/null || true
+fi
+
+echo "Removing Zsh completion dump (zcompdump)..."
+rm -f "$state_home/zsh/zcompdump"*
+
+echo "Removing cached shell init files..."
+rm -rf "$cache_home/shell"
+
+if ((!KEEP_PLUGINS)); then
+  echo "Removing Zsh plugins..."
+  rm -rf "$data_home/zsh/plugins"
+fi
+
+echoc :green: "Zsh environment reset complete."
+
+if ((RELOAD)); then
+  if command -v zsh > /dev/null 2>&1; then
+    exec zsh -l
+  else
+    echoc :warning: "Zsh not found; skipping reload."
+  fi
+else
+  echo "Run 'exec zsh -l' (or open a new terminal tab) to rebuild caches and plugins."
+fi

@@ -1,9 +1,0 @@
-#!/bin/bash
-
-if [ ! -d .git ]; then
-	echo Not a git repository!
-	exit 1
-fi
-
-git pull
-git branch -vv | grep 'origin/.*: gone]' | awk '{print $1}' | xargs git branch -d

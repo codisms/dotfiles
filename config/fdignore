@@ -1,0 +1,112 @@
+# ==========================================
+# Anchored macOS System & Virtual Paths
+# ==========================================
+/System/Volumes/
+/Volumes/
+/dev/
+/private/var/vm/
+/private/var/folders/
+
+# ==========================================
+# Anchored Ubuntu / Linux Virtual & System Paths
+# ==========================================
+/proc/
+/sys/
+/run/
+/lost+found/
+/mnt/
+/media/
+/snap/
+/var/snap/
+/var/lib/snapd/
+/var/lib/docker/
+/var/lib/apt/
+/var/cache/
+/var/log/journal/
+
+# ==========================================
+# Cross-Platform Dev & Cache Directories
+# ==========================================
+node_modules/
+__pycache__/
+.venv/
+.cache/
+.npm/
+.cargo/
+.rustup/
+.gradle/
+.m2/
+.nuget/
+.nvm/
+.antigen/
+.cups/
+
+
+# Match .git folder itself, ignore its contents
+.git/**
+
+# ==========================================
+# macOS-Specific Folders & App Caches
+# ==========================================
+.DS_Store
+.Spotlight-V100/
+.fseventsd/
+.DocumentRevisions-V100/
+.Trashes/
+.Trash/
+.timemachine/
+TemporaryItems/
+
+# General ~/Library Caches, Logs & State
+**/Library/Caches/
+**/Library/Logs/
+**/Library/Saved Application State/
+**/Library/WebKit/
+**/Library/HTTPStorages/
+**/Library/Cookies/
+**/Library/CrashReporter/
+
+# Sandboxed App, Group & Daemon Containers
+**/Library/Containers/com.apple.*
+**/Library/Containers/**/Data/tmp/
+**/Library/Containers/**/Data/SystemData/
+**/Library/Containers/**/Data/Library/Caches/
+**/Library/Containers/**/Data/Library/Logs/
+**/Library/Containers/**/Data/Library/WebKit/
+**/Library/Containers/**/Data/Library/HTTPStorages/
+**/Library/Containers/**/Data/Library/Cookies/
+**/Library/Containers/**/Data/Library/Saved Application State/
+**/Library/Containers/**/Data/Library/Fonts/
+**/Library/Containers/**/Data/Library/Spelling/
+
+**/Library/Daemon Containers/**/Data/tmp/
+**/Library/Daemon Containers/**/Data/SystemData/
+**/Library/Daemon Containers/**/Data/Library/Caches/
+**/Library/Daemon Containers/**/Data/Library/Logs/
+**/Library/Daemon Containers/**/Data/Library/Saved Application State/
+
+#**/Library/Group Containers/*
+**/Library/Group Containers/**/Library/Caches/
+**/Library/Group Containers/**/Library/WebKit/
+**/Library/Group Containers/group.com.apple.chronod/
+
+# Spotlight, Siri & System Telemetry Indexes
+**/Library/Metadata/
+**/Library/Biome/
+**/Library/DuetExpertCenter/
+**/Library/Suggestions/
+**/Library/Trial/
+**/Library/Assistant/
+
+# Heavy Media & Developer Bundles (Uncomment if needed)
+*.photoslibrary/
+**/Library/Developer/Xcode/DerivedData/
+**/Library/Developer/CoreSimulator/
+
+# ==========================================
+# Ubuntu-Specific User & Desktop Caches
+# ==========================================
+snap/*/**
+.local/share/Trash/
+.local/share/Steam/
+.thumbnails/

@@ -1,0 +1,15 @@
+# shellcheck shell=bash
+
+_find_symlinks() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+
+  if [[ "$cur" == -* ]]; then
+    mapfile -t COMPREPLY < <(compgen -W "--rm --delete -f --force -h --help" -- "$cur")
+    return 0
+  fi
+
+  mapfile -t COMPREPLY < <(compgen -d -- "$cur")
+  return 0
+}
+
+complete -F _find_symlinks find-symlinks

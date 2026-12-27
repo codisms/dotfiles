@@ -1,0 +1,9 @@
+#compdef parent-procs
+
+_parent-procs() {
+  _arguments -s \
+    '(-h --help)'{-h,--help}'[Display help message and exit]' \
+    '1:process ID:_pids'
+}
+
+_parent-procs "$@"

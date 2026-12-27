@@ -1,0 +1,22 @@
+# shellcheck shell=bash
+
+_cp_vcs() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+  local prev="${COMP_WORDS[COMP_CWORD - 1]:-}"
+
+  case "$prev" in
+    -E | --exclude | -I | --include)
+      return 0
+      ;;
+  esac
+
+  if [[ "$cur" == -* ]]; then
+    mapfile -t COMPREPLY < <(compgen -W "-E --exclude -I --include -s --sync --prune-empty-dirs -n --dry-run -h --help" -- "$cur")
+    return 0
+  fi
+
+  mapfile -t COMPREPLY < <(compgen -d -- "$cur")
+  return 0
+}
+
+complete -F _cp_vcs cp-vcs

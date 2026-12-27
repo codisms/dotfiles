@@ -1,0 +1,43 @@
+.TH GIT-ORPHAN 1 "December 2026" "git-orphan" "User Commands"
+.SH NAME
+git-orphan \- list or delete local Git branches whose upstream branch is gone
+.SH SYNOPSIS
+.B git orphan
+[\fBls\fR|\fBlist\fR] [\fB\-\-no\-fetch\fR]
+.br
+.B git orphan
+\fBrm\fR|\fBprune\fR [\fB\-f\fR|\fB\-\-force\fR] [\fB\-\-no\-fetch\fR]
+.SH DESCRIPTION
+.B git-orphan
+runs \fBgit fetch \-\-prune\fR (unless \fB\-\-no\-fetch\fR is passed) and inspects local branches whose upstream remote-tracking branch has been deleted on the remote (\fB[gone]\fR).
+.TP
+.BR ls ", " list " (default)"
+Displays a table of orphaned local branches, including their checkout state, short commit SHA, upstream tracking ref, and commit subject.
+.TP
+.BR rm ", " prune
+Deletes orphaned local branches using \fBgit branch \-d\fR (or \fBgit branch \-D\fR when \fB\-f\fR / \fB\-\-force\fR is specified), skipping any branch currently checked out in the main working tree or a linked worktree.
+.SH OPTIONS
+.TP
+.BR \-f ", " \-\-force
+Force-delete branches using \fBgit branch \-D\fR (useful for squash-merged branches). Only valid with \fBrm\fR or \fBprune\fR.
+.TP
+.B \-\-no\-fetch
+Skip running \fBgit fetch \-\-prune\fR before inspecting local branches.
+.TP
+.BR \-h ", " \-\-help
+Display usage help and exit.
+.SH EXAMPLES
+.TP
+Fetch with prune and list all orphaned local branches:
+.B git orphan
+.TP
+Delete merged orphaned local branches:
+.B git orphan prune
+.TP
+Force-delete all orphaned local branches (including squash-merged branches):
+.B git orphan prune \-\-force
+.SH SEE ALSO
+.BR git (1),
+.BR git-all (1),
+.BR git-branch (1),
+.BR git-fetch (1)

@@ -1,0 +1,263 @@
+#!/usr/bin/env bash
+# @file cp-vcs
+# @brief Recursively copies or syncs a directory while respecting .gitignore and global gitignore rules.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/DefaultScriptInit.sh"
+
+# ==============================================================================
+# Default Force-Includes & Exclusions
+# ==============================================================================
+
+# Patterns in DEFAULT_INCLUDES are ALWAYS copied even if matched by .gitignore
+# or global gitignore (~/.config/git/ignore), unless overridden by -E/--exclude.
+# Supports ripgrep glob syntax (files or directories, e.g., ".env", ".env.*", ".mise.local.toml").
+# Add one pattern per line inside the parentheses:
+DEFAULT_INCLUDES=(
+  # ".env"
+  # ".env.*"
+)
+
+# Patterns in DEFAULT_EXCLUDES are ALWAYS skipped during copy (and removed from
+# destination when --sync is used), even if they are not in .gitignore.
+# Supports ripgrep glob syntax (files or directories, e.g., ".DS_Store", "*.tmp", "scratch/").
+# Add one pattern per line inside the parentheses:
+DEFAULT_EXCLUDES=(
+  # ".DS_Store"
+)
+
+usage() {
+  cat << EOF
+Usage: $(basename "$0") [OPTIONS] <source_dir> <dest_dir>
+
+Copies <source_dir> to <dest_dir> recursively while respecting .gitignore and
+global gitignore rules. Hidden files, .git directories, and empty directories
+are included by default.
+
+Options:
+  -E, --exclude <glob>     Exclude files or directories matching glob syntax (repeatable).
+  -I, --include <glob>     Force-include gitignored files or directories matching glob syntax (repeatable).
+  -s, --sync               Delete files/directories in <dest_dir> not present in <source_dir>.
+      --prune-empty-dirs   Remove empty directories from <dest_dir> after copying.
+  -n, --dry-run            Preview all copy and delete actions without modifying disk.
+  -h, --help               Show this help message and exit.
+EOF
+}
+
+EXCLUDES=("${DEFAULT_EXCLUDES[@]}")
+INCLUDES=("${DEFAULT_INCLUDES[@]}")
+POSITIONAL_ARGS=()
+SYNC_MODE=false
+PRUNE_EMPTY=false
+DRY_RUN=false
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -R | -r | --recursive | --ignore-vcs)
+      # Accepted silently when forwarded from the `cp` shell wrapper
+      shift
+      ;;
+    -E | --exclude)
+      if [[ -z "${2:-}" ]]; then
+        echoc :error: "Error: $1 requires a glob pattern."
+        exit 1
+      fi
+      EXCLUDES+=("$2")
+      shift 2
+      ;;
+    --exclude=*)
+      EXCLUDES+=("${1#*=}")
+      shift
+      ;;
+    -I | --include)
+      if [[ -z "${2:-}" ]]; then
+        echoc :error: "Error: $1 requires a glob pattern."
+        exit 1
+      fi
+      INCLUDES+=("$2")
+      shift 2
+      ;;
+    --include=*)
+      INCLUDES+=("${1#*=}")
+      shift
+      ;;
+    -s | --sync)
+      SYNC_MODE=true
+      shift
+      ;;
+    --prune-empty-dirs)
+      PRUNE_EMPTY=true
+      shift
+      ;;
+    -n | --dry-run)
+      DRY_RUN=true
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      POSITIONAL_ARGS+=("$@")
+      break
+      ;;
+    -*)
+      echoc :error: "Error: Unknown option: $1"
+      usage >&2
+      exit 1
+      ;;
+    *)
+      POSITIONAL_ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
+
+if [[ ${#POSITIONAL_ARGS[@]} -ne 2 ]]; then
+  echoc :error: "Error: Expected <source_dir> and <dest_dir>, got ${#POSITIONAL_ARGS[@]}."
+  usage >&2
+  exit 1
+fi
+
+SRC="${POSITIONAL_ARGS[0]}"
+DEST="${POSITIONAL_ARGS[1]}"
+
+if [[ ! -d "$SRC" ]]; then
+  echoc :error: "Error: Source directory '$SRC' does not exist."
+  exit 1
+fi
+
+SRC_ABS="$(realpath "$SRC")"
+DEST_ABS="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$DEST" 2> /dev/null || realpath -m "$DEST")"
+
+if [[ "$SRC_ABS" == "$DEST_ABS" ]]; then
+  echoc :error: "Error: Source and destination directories cannot be the same."
+  exit 1
+fi
+
+# Auto-exclude destination if nested inside source
+AUTO_EXCLUDES=()
+if [[ "$DEST_ABS" == "$SRC_ABS/"* ]]; then
+  AUTO_EXCLUDES+=("${DEST_ABS#"$SRC_ABS"/}")
+fi
+
+# Generates NUL-delimited relative paths of all files and directories to copy
+generate_entry_list() {
+  local exclude_args=()
+  local pat=""
+  for pat in "${AUTO_EXCLUDES[@]}" "${EXCLUDES[@]}"; do
+    pat="${pat%/}"
+    exclude_args+=(-g "!${pat}" -g "!${pat}/**")
+  done
+
+  local include_args=()
+  for pat in "${INCLUDES[@]}"; do
+    pat="${pat%/}"
+    include_args+=(-g "${pat}" -g "${pat}/**")
+  done
+
+  # 1. Non-ignored files (includes hidden files and .git, ignores ~/.config/fd/ignore and ripgreprc)
+  RIPGREP_CONFIG_PATH=/dev/null command rg --files --hidden -0 "${exclude_args[@]}" 2> /dev/null || true
+
+  # 2. Force-included files (overrides .gitignore)
+  if [[ ${#INCLUDES[@]} -gt 0 ]]; then
+    RIPGREP_CONFIG_PATH=/dev/null command rg --files --hidden --no-ignore -0 "${include_args[@]}" "${exclude_args[@]}" 2> /dev/null || true
+  fi
+
+  # 3. Directories (so empty directories are preserved unless --prune-empty-dirs is set)
+  if [[ "$PRUNE_EMPTY" == false ]] && command -v fd > /dev/null 2>&1; then
+    local fd_excludes=()
+    for pat in "${AUTO_EXCLUDES[@]}" "${EXCLUDES[@]}"; do
+      pat="${pat%/}"
+      fd_excludes+=(--exclude "$pat" --exclude "$pat/**")
+    done
+    command fd --type d --hidden --no-ignore-parent --strip-cwd-prefix -0 "${fd_excludes[@]}" 2> /dev/null || true
+
+    if [[ ${#INCLUDES[@]} -gt 0 ]]; then
+      command fd --type d --hidden --no-ignore --strip-cwd-prefix -0 "${fd_excludes[@]}" 2> /dev/null \
+        | python3 -c '
+import fnmatch, sys
+pats = sys.argv[1:]
+for raw in sys.stdin.buffer.read().split(b"\0"):
+    if not raw:
+        continue
+    p = raw.decode("utf-8", "surrogateescape").rstrip("/")
+    if any(fnmatch.fnmatch(p, pat) or fnmatch.fnmatch(p, pat + "/*") or fnmatch.fnmatch(p.split("/")[-1], pat) for pat in pats):
+        sys.stdout.buffer.write(raw + b"\0")
+' "${INCLUDES[@]%/}" || true
+    fi
+  fi
+}
+
+tmp_list=$(mktemp "${TMPDIR:-/tmp}/cp_vcs_list.XXXXXX")
+trap 'rm -f "$tmp_list"' EXIT
+
+(
+  cd "$SRC_ABS"
+  generate_entry_list | LC_ALL=C sort -zu > "$tmp_list"
+)
+
+RSYNC_OPTS=(-a --from0 --files-from="$tmp_list")
+if [[ "$DRY_RUN" == true ]]; then
+  RSYNC_OPTS+=(--dry-run --itemize-changes)
+else
+  mkdir -p "$DEST_ABS"
+fi
+
+rsync "${RSYNC_OPTS[@]}" "$SRC_ABS/" "$DEST_ABS/"
+
+# --- Sync Mode: Remove extraneous files & directories in DEST not in tmp_list ---
+if [[ "$SYNC_MODE" == true && -d "$DEST_ABS" ]]; then
+  python3 - "$DEST_ABS" "$tmp_list" "$DRY_RUN" << 'PY'
+import os, shutil, sys
+
+dest_root = sys.argv[1]
+list_file = sys.argv[2]
+dry_run = sys.argv[3] == "true"
+
+with open(list_file, "rb") as f:
+    allowed = set()
+    for entry in f.read().split(b"\0"):
+        if not entry:
+            continue
+        rel = entry.decode("utf-8", "surrogateescape").rstrip("/")
+        if not rel or rel == ".":
+            continue
+        allowed.add(rel)
+        parts = rel.split("/")
+        for i in range(1, len(parts)):
+            allowed.add("/".join(parts[:i]))
+
+for dirpath, dirnames, filenames in os.walk(dest_root, topdown=False):
+    for name in filenames:
+        full = os.path.join(dirpath, name)
+        rel = os.path.relpath(full, dest_root)
+        if rel not in allowed:
+            if dry_run:
+                print(f"deleting {rel}")
+            else:
+                os.unlink(full)
+    for name in dirnames:
+        full = os.path.join(dirpath, name)
+        rel = os.path.relpath(full, dest_root)
+        if rel not in allowed:
+            if dry_run:
+                print(f"deleting {rel}/")
+            else:
+                if os.path.islink(full):
+                    os.unlink(full)
+                else:
+                    shutil.rmtree(full)
+PY
+fi
+
+# --- Prune Empty Directories in Destination ---
+if [[ "$PRUNE_EMPTY" == true && -d "$DEST_ABS" ]]; then
+  if [[ "$DRY_RUN" == true ]]; then
+    find "$DEST_ABS" -mindepth 1 -type d -empty | while IFS= read -r empty_dir; do
+      echo "deleting empty dir ${empty_dir#"$DEST_ABS"/}/"
+    done
+  else
+    find "$DEST_ABS" -mindepth 1 -type d -empty -delete
+  fi
+fi

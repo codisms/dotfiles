@@ -1,0 +1,42 @@
+# shellcheck shell=bash
+
+_git_history() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+  local prev="${COMP_WORDS[COMP_CWORD - 1]:-}"
+  local subcmd="${COMP_WORDS[1]:-}"
+
+  if ((COMP_CWORD == 1)); then
+    mapfile -t COMPREPLY < <(compgen -W "ls list show cat view rm purge -n -d --depth -s --sort -t --tree --deleted-only --output --no-others -w --no-truncate --color --no-color -h --help" -- "$cur")
+    return 0
+  fi
+
+  case "$subcmd" in
+    show | cat | view)
+      if [[ "$prev" == "-c" || "$prev" == "--commit" ]]; then
+        return 0
+      fi
+      if [[ "$cur" == -* ]]; then
+        mapfile -t COMPREPLY < <(compgen -W "-c --commit --raw -h --help" -- "$cur")
+      else
+        mapfile -t COMPREPLY < <(compgen -f -- "$cur")
+      fi
+      ;;
+    rm | purge)
+      if [[ "$cur" == -* ]]; then
+        mapfile -t COMPREPLY < <(compgen -W "-f --follow -y --yes --no-backup -w --no-truncate --color --no-color -h --help" -- "$cur")
+      else
+        mapfile -t COMPREPLY < <(compgen -f -- "$cur")
+      fi
+      ;;
+    *)
+      if [[ "$cur" == -* ]]; then
+        mapfile -t COMPREPLY < <(compgen -W "-n -d --depth -s --sort -t --tree --deleted-only --output --no-others -w --no-truncate --color --no-color -h --help" -- "$cur")
+      else
+        mapfile -t COMPREPLY < <(compgen -f -- "$cur")
+      fi
+      ;;
+  esac
+  return 0
+}
+
+complete -F _git_history git-history

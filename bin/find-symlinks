@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# @file find-symlinks
+# @brief Finds (and optionally removes) all symlinks under `$HOME` pointing into a target directory.
+#
+# @option --rm | --delete Remove matching symlinks (prompts for confirmation unless `--force` is passed).
+# @option -f | --force Skip confirmation prompt when removing symlinks.
+# @option -h | --help Display usage help and exit.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/DefaultScriptInit.sh"
+
+usage() {
+  cat << EOF
+Usage: $(basename "$0") [options] [target-dir]
+
+Finds all symlinks under \$HOME pointing to or inside <target-dir> (default: current directory).
+
+Options:
+      --rm, --delete    Remove all matching symlinks
+  -f, --force           Skip confirmation prompt when used with --rm / --delete
+  -h, --help            Display this help message and exit
+EOF
+}
+
+REMOVE=0
+FORCE=0
+POSITIONAL_ARGS=()
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --rm | --delete)
+      REMOVE=1
+      shift
+      ;;
+    -f | --force)
+      FORCE=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      POSITIONAL_ARGS+=("$@")
+      break
+      ;;
+    -*)
+      echoc :error: "Error: Unknown option '$1'"
+      usage >&2
+      exit 1
+      ;;
+    *)
+      POSITIONAL_ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
+
+set -- ${POSITIONAL_ARGS[@]+"${POSITIONAL_ARGS[@]}"}
+
+if [[ $# -gt 1 ]]; then
+  echoc :error: "Error: Too many arguments provided."
+  usage >&2
+  exit 1
+fi
+
+# 1. Default to "." if no directory is passed
+target="${1:-.}"
+
+# Verify the target exists and is a directory
+if [[ ! -d "$target" ]]; then
+  echoc :error: "Error: '$target' is not a valid directory."
+  exit 1
+fi
+
+# 2. Resolve canonical paths (resolves symlinks and relative paths like "." or "../")
+real_target=$(realpath "$target")
+real_home=$(realpath "$HOME")
+
+# 3. Error out if the target is the home directory
+if [[ "$real_target" == "$real_home" ]]; then
+  echoc :error: "Error: Target directory cannot be your home directory ($HOME)."
+  exit 1
+fi
+
+# 4. Build an exclusion pattern relative to ~ so fd doesn't search inside the target
+exclude_args=()
+if [[ "$real_target" == "$real_home/"* ]]; then
+  rel_target="${real_target#"$real_home"/}"
+  exclude_args=(--exclude "/${rel_target}")
+fi
+
+# 5. Collect matching symlinks (NUL-delimited to handle spaces/newlines safely)
+ignore_args=()
+ignore_file="${XDG_CONFIG_HOME:-$HOME/.config}/fd/ignore"
+[[ -f "$ignore_file" ]] && ignore_args=(--ignore-file "$ignore_file")
+
+matches=()
+while IFS= read -r -d '' link_path; do
+  [[ -n "$link_path" ]] && matches+=("$link_path")
+done < <(
+  fd --hidden --no-ignore "${ignore_args[@]}" --type symlink -0 \
+    "${exclude_args[@]}" . "$real_home" | python3 -c '
+import os, sys
+
+target = sys.argv[1]
+prefix = target + "/"
+
+links = []
+for link in sys.stdin.buffer.read().split(b"\0"):
+    if not link:
+        continue
+    l = link.decode("utf-8", "surrogateescape")
+    t = os.path.realpath(l)
+    if t == target or t.startswith(prefix):
+        links.append(l)
+
+for l in sorted(set(links)):
+    sys.stdout.buffer.write(l.encode("utf-8", "surrogateescape") + b"\0")
+' "$real_target"
+)
+
+if [[ ${#matches[@]} -eq 0 ]]; then
+  echo "No symlinks found pointing to '$real_target'."
+  exit 0
+fi
+
+# 6. Display matches
+for link_path in "${matches[@]}"; do
+  printf '%s -> %s\n' "$link_path" "$(realpath "$link_path")"
+done
+
+# 7. Remove symlinks if requested
+if ((REMOVE)); then
+  if ((!FORCE)); then
+    echo ""
+    read -r -p "Remove ${#matches[@]} symlink(s)? [y/N] " reply
+    if [[ ! "$reply" =~ ^[Yy]$ ]]; then
+      echo "Aborted."
+      exit 0
+    fi
+  fi
+
+  for link_path in "${matches[@]}"; do
+    rm "$link_path" && echo "Removed: $link_path"
+  done
+fi

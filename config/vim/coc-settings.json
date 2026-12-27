@@ -1,0 +1,16 @@
+{
+  "suggest.noselect": true,
+  "html.autoClosingTags": false,
+  "html.autoCreateQuotes": false,
+  "coc.preferences.formatOnSaveFiletypes": [
+    "javascript",
+    "javascriptreact",
+    "typescript",
+    "typescriptreact",
+    "json",
+    "jsonc",
+    "rust",
+    "yaml",
+    "markdown"
+  ]
+}

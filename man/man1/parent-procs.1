@@ -1,0 +1,65 @@
+.TH PARENT-PROCS 1 "December 2026" "User Commands" "User Manuals"
+.SH NAME
+parent-procs \- display the ancestor process chain with shell mode annotations
+.SH SYNOPSIS
+.B parent-procs
+[\fB\-h\fR|\fB\-\-help\fR]
+[\fIpid\fR]
+.SH DESCRIPTION
+.B parent-procs
+walks the process tree upward from
+.I pid
+(defaulting to the current process ID,
+.BR $$ )
+all the way to PID 1 and prints an aligned table containing
+.BR PID ,
+.BR PPID ,
+.BR USER ,
+.BR MODE ,
+and
+.BR ARGS .
+.PP
+For recognized shell executables (such as
+.BR zsh ,
+.BR bash ,
+.BR fish ,
+.BR nu ,
+or shells listed in
+.IR /etc/shells ),
+the
+.B MODE
+column indicates whether the shell is
+.BR interactive ,
+.BR login ,
+.BR interactive,login ,
+or
+.BR non-interactive .
+Non-shell processes display
+.BR \- .
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Display usage help and exit.
+.SH EXIT STATUS
+.TP
+.B 0
+Ancestor process tree printed successfully.
+.TP
+.B 1
+Invalid option, non-numeric or multiple arguments, or the specified
+.I pid
+does not exist.
+.SH EXAMPLES
+.TP
+Show the ancestor chain starting from the current \fBparent-procs\fR process:
+.B parent-procs
+.TP
+Show the ancestor chain for your current interactive shell:
+.B parent-procs $$
+.TP
+Inspect a specific process ID:
+.B parent-procs 35471
+.SH SEE ALSO
+.BR ps (1),
+.BR pgrep (1),
+.BR pstree (1)

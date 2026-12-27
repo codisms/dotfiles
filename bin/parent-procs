@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# @file parent-procs
+# @brief Displays the ancestor process chain with shell interactive/login mode annotations.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/DefaultScriptInit.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/Shell.sh"
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  cat << EOF
+Usage: $(basename "$0") [pid]
+
+Displays the ancestor process tree starting from <pid> (default: current process \$\$),
+annotating shell processes with their mode (interactive, login, or non-interactive).
+
+Options:
+  -h, --help            Display this help message and exit
+EOF
+  exit 0
+fi
+
+if [[ $# -gt 1 ]] || { [[ $# -eq 1 ]] && [[ ! "$1" =~ ^[1-9][0-9]*$ ]]; }; then
+  echoc :error: "Error: Expected an optional positive integer PID."
+  exit 1
+fi
+
+target_pid="${1:-$$}"
+
+if ! out=$(Shell::get_parents "$target_pid"); then
+  echoc :error: "Error: Process $target_pid not found."
+  exit 1
+fi
+
+printf '%s\n' "$out" | column -t -s $'\t'

@@ -1,0 +1,40 @@
+# set RIPGREP_CONFIG_PATH=
+# export RIPGREP_CONFIG_PATH="$XDG_CONFIG_HOME/ripgrep/rc"
+
+# Smart-case searching (case-insensitive unless query has uppercase)
+--smart-case
+
+# Follow symlinks (optional, safe since virtual filesystems are ignored)
+--follow
+
+# Enable PCRE2 so regex features match `grep -P`
+--pcre2
+
+
+
+
+# # Don't let ripgrep vomit really long lines to my terminal, and show a preview.
+# --max-columns=150
+# --max-columns-preview
+#
+# # Search hidden files / directories (e.g. dotfiles) by default
+# --hidden
+#
+# # Search ignored files / directories
+# --no-ignore
+#
+# # Search binary files
+# --binary
+#
+# # Using glob patterns to include/exclude files or folders
+# --glob=!.git/*
+#
+# # Linux-specific ignores
+# --glob=!/proc/*
+#
+# # MacOS-specific ignores
+# --glob=!/System/Volumes/Data/Volumes/*
+#
+# # Set the colors.
+# --colors=line:none
+# --colors=line:style:bold

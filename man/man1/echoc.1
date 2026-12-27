@@ -1,0 +1,188 @@
+.TH ECHOC 1 "December 2026" "User Commands" "User Manuals"
+.SH NAME
+echoc \- print colorized and formatted terminal output using inline :tag: tokens
+.SH SYNOPSIS
+.B echoc
+[\fB\-n\fR|\fB\-\-skip\-newline\fR]
+[\fB\-\-skip\-reset\fR]
+[\fB\-\-test\fR]
+[\fB\-h\fR|\fB\-\-help\fR]
+[\fB\-\-\fR]
+[\fItoken_or_text\fR ...]
+.SH DESCRIPTION
+.B echoc
+prints formatted and ANSI-colorized text to the terminal by interpreting inline
+.BI : tag :
+tokens alongside plain text arguments.
+.PP
+Messages containing
+.BR :error: ,
+.BR :warning: ,
+or
+.B :warn:
+are automatically written to standard error (\fBstderr\fR); all other messages are written to standard output (\fBstdout\fR). Unless suppressed, an ANSI reset sequence and trailing newline are appended automatically.
+.PP
+Unrecognized or out-of-range
+.BI : tag :
+tokens pass through untouched as literal text.
+.SH OPTIONS
+.TP
+.BR \-n ", " \-\-skip\-newline
+Do not print a trailing newline after the message.
+.TP
+.B \-\-skip\-reset
+Do not append an ANSI reset sequence (\fB\\033[0m\fR) at the end of output.
+.TP
+.B \-\-test
+Print a responsive, multi-column visual showcase of all named colors, 256-color palette swatches, truecolor RGB gradient and examples, semantic aliases, header lines, and text modifiers.
+.TP
+.BR \-h ", " \-\-help
+Display usage instructions and supported inline tags, then exit.
+.TP
+.B \-\-
+Stop option parsing and treat all remaining arguments as message tokens or text.
+.SH INLINE TAGS
+Tag names are case-insensitive.
+.SS Named Foreground Colors
+.BR :red: ,
+.BR :lightred: ,
+.BR :green: ,
+.BR :lightgreen: ,
+.BR :yellow: ,
+.BR :darkyellow: ,
+.BR :orange: ,
+.BR :blue: ,
+.BR :lightblue: ,
+.BR :purple: ,
+.BR :magenta: ,
+.BR :lightpurple: ,
+.BR :lightmagenta: ,
+.BR :cyan: ,
+.BR :lightcyan: ,
+.BR :white: ,
+.BR :lightgray: ,
+.BR :lightgrey: ,
+.BR :black: ,
+.BR :darkgray: ,
+.BR :darkgrey:
+.SS Named Background Colors
+.BR :redbg: ,
+.BR :greenbg: ,
+.BR :yellowbg: ,
+.BR :bluebg: ,
+.BR :purplebg: ,
+.BR :magentabg: ,
+.BR :cyanbg: ,
+.BR :whitebg: ,
+.BR :blackbg:
+.SS 256-Color Palette
+.TP
+.BI :color N :
+256-color foreground index (\fI0\fR to \fI255\fR; optional zero-padding such as \fB:color01:\fR or \fB:color001:\fR is supported).
+.TP
+.BI :color N bg:
+256-color background index (\fI0\fR to \fI255\fR).
+.SS Truecolor RGB (24-Bit)
+.TP
+.BI :rgb( R , G , B ): " / " :# RRGGBB : " / " :# RGB :
+24-bit truecolor foreground using decimal channels (\fI0\fR\-\fI255\fR) or 3-/6-digit hexadecimal. Note: quote \fB:rgb(...):\fR in shell commands so parentheses are not interpreted as subshells.
+.TP
+.BI :rgb( R , G , B )bg: " / " :# RRGGBB bg: " / " :# RGB bg:
+24-bit truecolor background.
+.SS Text Modifiers & Underlines
+.BR :bold: " (\fB:bright:\fR),"
+.BR :dim: " (\fB:faint:\fR, \fB:dark:\fR),"
+.BR :italic: ,
+.BR :underline: ,
+.BR :doubleunderline: ,
+.BR :curlyunderline: ,
+.BR :dottedunderline: ,
+.BR :dashedunderline: ,
+.BR :blinking: ,
+.BR :inverse: " (\fB:reverse:\fR),"
+.BR :strikethrough:
+.PP
+Colored underline tokens:
+.BR :redunderline: ,
+.BR :greenunderline: ,
+.BR :yellowunderline: ,
+.BR :blueunderline: ,
+.BR :purpleunderline: ,
+.BR :magentaunderline: ,
+.BR :cyanunderline: ,
+.BR :whiteunderline:
+.SS Semantic Aliases & Banners
+.TP
+.BR :header: " (\fB:heading:\fR), " :subheader: " (\fB:subheading:\fR)"
+Styled section headings written to stdout.
+.TP
+.BI :headerline: " [title]"
+Renders a full-width \fB=\fR banner sized to the terminal width. Cannot be combined with other formatting tags in the same invocation.
+.TP
+.BR :error: ", " :warning: " (\fB:warn:\fR)"
+Styled diagnostic prefixes that route the entire line to stderr.
+.TP
+.BR :info: " (\fB:information:\fR), " :debug:
+Styled informational and debug prefixes written to stdout.
+.SS Resets
+.BR :reset: ,
+.BR :nocolor: ,
+.BR :nocolorfg: ,
+.BR :nocolorbg: ,
+.BR :nobold: ,
+.BR :nodim: ,
+.BR :noitalic: ,
+.BR :nounderline: ,
+.BR :noblinking: ,
+.BR :noinverse: ,
+.BR :nostrikethrough: ,
+.BR :nounderlinecolor:
+.SH ENVIRONMENT
+.TP
+.B COLOR_MODE
+Controls ANSI escape emission:
+.B auto
+(default: emit colors only when the target stream is a TTY and
+.B NO_COLOR
+is unset),
+.B on
+(always emit colors), or
+.B off
+(never emit colors).
+.TP
+.B NO_COLOR
+When set (regardless of value), disables color output while
+.B COLOR_MODE
+is
+.B auto
+or unset.
+.TP
+.B COLUMNS
+Overrides detected terminal width when rendering
+.B :headerline:
+banners and
+.B \-\-test
+grids.
+.SH EXIT STATUS
+.TP
+.B 0
+Message or showcase printed successfully.
+.TP
+.B 2
+Invalid command-line option (\fBE_ARGS_USAGE\fR).
+.TP
+.B 3
+Invalid tag combination, such as mixing \fB:headerline:\fR with other formatting tokens (\fBE_ECHOC_USAGE\fR).
+.SH EXAMPLES
+.TP
+Print an error message to stderr:
+.B echoc :error: "Error:" :reset: " File not found"
+.TP
+Print using 256-color and hex truecolor tags:
+.B echoc :color208: "Warning:" " :#6495ed:" " Cornflower blue"
+.TP
+Display the interactive color and style showcase:
+.B echoc \-\-test
+.SH SEE ALSO
+.BR printf (1),
+.BR tput (1)
